@@ -1,0 +1,15 @@
+# Build output
+build/
+bin/
+
+# Generated indexes and run files
+indexes/
+runs/
+
+# AP News is ~440 MB, too large for git. See data/README.md.
+data/apnews/
+
+# Editor / OS noise
+.DS_Store
+.vscode/
+.idea/

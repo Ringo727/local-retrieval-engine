@@ -1,0 +1,72 @@
+// Builds an on-disk index from a line corpus (one document per line).
+//
+//   bin/build_index --corpus data/cranfield/cranfield.dat --out indexes/cranfield
+//                   [--stopwords data/stopwords.txt]
+
+#include <cstdio>
+#include <iostream>
+
+#include "args.h"
+#include "index_writer.h"
+#include "inmemory_index.h"
+#include "tokenizer.h"
+#include "util.h"
+
+namespace {
+
+void usage() {
+    std::cerr << "usage: build_index --corpus FILE --out DIR [--stopwords FILE]\n"
+                 "  --corpus FILE     line corpus: one document per line, doc id = line number\n"
+                 "  --out DIR         index directory to create\n"
+                 "  --stopwords FILE  stopword list (default data/stopwords.txt; pass --stopwords none\n"
+                 "                    to keep every term)\n";
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    try {
+        lre::Args args(argc, argv);
+        if (args.has("help") || !args.has("corpus") || !args.has("out")) {
+            usage();
+            return args.has("help") ? 0 : 2;
+        }
+        const std::string corpus = args.require("corpus");
+        const std::string out = args.require("out");
+        const std::string stopwords = args.get("stopwords", "data/stopwords.txt");
+
+        const lre::Tokenizer tokenizer =
+            stopwords == "none" ? lre::Tokenizer() : lre::Tokenizer::from_stopword_file(stopwords);
+
+        lre::Timer total;
+        lre::BuildStats stats;
+        const lre::InMemoryIndex index = lre::build_from_line_corpus(corpus, tokenizer, &stats);
+        const double build_s = total.seconds();
+
+        lre::Timer write_timer;
+        lre::write_index(index, tokenizer, out);
+        const double write_s = write_timer.seconds();
+
+        const double mib = static_cast<double>(stats.bytes_read) / (1024.0 * 1024.0);
+        std::printf("corpus            %s (%s)\n", corpus.c_str(), lre::human_bytes(stats.bytes_read).c_str());
+        std::printf("documents         %u\n", index.num_docs());
+        std::printf("unique terms      %zu\n", index.num_terms());
+        std::printf("postings          %llu\n", static_cast<unsigned long long>(index.num_postings()));
+        std::printf("tokens indexed    %llu (avg doc length %.1f)\n",
+                    static_cast<unsigned long long>(index.total_tokens()), index.avg_doc_len());
+        std::printf("build time        %.3f s  (%.0f docs/s, %.1f MiB/s)\n", build_s,
+                    build_s > 0 ? index.num_docs() / build_s : 0.0, build_s > 0 ? mib / build_s : 0.0);
+        std::printf("  read lines      %.3f s\n", stats.read_seconds);
+        std::printf("  tokenize        %.3f s\n", stats.tokenize_seconds);
+        std::printf("  insert          %.3f s\n", stats.insert_seconds);
+        std::printf("write time        %.3f s\n", write_s);
+        std::printf("index size        %s  (postings.bin %s)\n", lre::human_bytes(lre::dir_size(out)).c_str(),
+                    lre::human_bytes(lre::file_size(out + "/postings.bin")).c_str());
+        std::printf("peak memory (RSS) %s\n", lre::human_bytes(lre::peak_rss_bytes()).c_str());
+        std::printf("index written to  %s\n", out.c_str());
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "error: " << e.what() << "\n";
+        return 1;
+    }
+}
