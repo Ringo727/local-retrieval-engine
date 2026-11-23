@@ -1,5 +1,7 @@
 # Data
 
+Both datasets here are the same Cranfield and AP News collections from the CS 410 MPs. Only the data files are reused, not any MP code.
+
 Each dataset has three files:
 
 - name.dat is the documents, one per line. A document's id is its line number, starting from 0.
@@ -16,7 +18,7 @@ This one is included in the repo. It's 1,400 aeronautics abstracts, 225 queries,
 
 ## AP News
 
-This one isn't included because it's about 440 MB, which is too big for GitHub. It's 164,465 Associated Press articles with 100 queries, and 99 of the queries have relevance judgments. To use it, put these files in data/apnews/:
+This one isn't included because it's about 440 MB, which is too big for GitHub, and the articles aren't mine to redistribute. It's 164,465 Associated Press articles with 100 queries, and 99 of the queries have relevance judgments. To use it, put these files in data/apnews/:
 
 - apnews.dat
 - apnews-queries.txt

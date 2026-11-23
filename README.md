@@ -90,9 +90,11 @@ Where things are in the code:
 
 ## Data
 
+I'm using two standard test collections, Cranfield and AP News. They're the same datasets we used in the CS 410 MPs. I picked them because they already come with queries and relevance judgments in a simple one-document-per-line format, so I could spend my time on the engine instead of cleaning data. Only the data is reused. The engine code is all new and doesn't use anything from the MPs (those were in Python with Pyserini).
+
 Cranfield is included. It's 1,400 short aeronautics abstracts with 225 queries.
 
-AP News is the bigger one I use for performance testing. It's 164,465 news articles (about 440 MB) with 100 queries, 99 of which have relevance judgments. It's too big for GitHub, so it isn't in the repo. If you have it, put it in data/apnews/ and run ./scripts/apnews.sh. There are more details in data/README.md.
+AP News is the bigger one I use for performance testing. It's 164,465 news articles (about 440 MB) with 100 queries, 99 of which have relevance judgments. It isn't in the repo because it's too big for GitHub and the articles aren't mine to redistribute. CS 410 students already have it from the MPs. If you have it, put it in data/apnews/ and run ./scripts/apnews.sh. There are more details in data/README.md.
 
 ## Results so far
 
