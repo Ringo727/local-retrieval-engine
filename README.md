@@ -1,213 +1,125 @@
 # Local Retrieval Engine
 
-A text search engine written from scratch in C++17: tokenizer, inverted
-index, persistent on-disk index, and BM25 ranking with top-K retrieval.
+This is my CS 410 (Text Information Systems) course project for Fall 2026. It's a search engine I'm writing from scratch in C++. It builds an inverted index, saves it to disk, and ranks documents with BM25.
 
-The ranking model is deliberately standard. The point of the project is the
-systems layer underneath it: the engine is a controlled test bed for
-comparing how index storage, I/O, compression, and concurrency choices affect
-speed, memory, and index size, while the retrieval results stay exactly the
-same.
+I'm more interested in the systems side than the ranking side, so BM25 stays the same the whole time. The plan is to change one thing at a time underneath it (how the index is stored, compressed, read from disk, built with threads) and measure what happens to speed, memory, and index size. The search results shouldn't change at all, only the performance.
 
-CS 410 (Text Information Systems) course project, Fall 2026.
+## What works so far
 
-## Status
+- Tokenizing text (lowercase, split on anything that isn't a letter or number, remove stopwords)
+- Building the index in memory (single threaded for now)
+- Saving the index to disk in my own binary format
+- Reading posting lists back from disk with pread when a query comes in
+- BM25 ranking and returning the top K results
+- An evaluate tool that reports MAP, nDCG@10, P@10, and query latency
+- Tests, including one that checks the disk index gives the exact same results as the in-memory one
 
-**Working now (baseline):**
+## How to build and run
 
-- Tokenizer (lowercasing, alphanumeric terms, stopword removal)
-- Single-threaded in-memory index construction
-- Persistent binary index on disk (lexicon + document lengths + posting lists)
-- Query-time posting list reads with `pread(2)`
-- BM25 ranking, top-K selection with deterministic tie-breaking
-- Evaluation: MAP, nDCG@10, P@10, query latency (mean / p50 / p95), I/O counters
-- Test suite, including a check that the on-disk index returns bit-identical
-  results to the in-memory reference index
-
-**Next:** see [Roadmap](#roadmap).
-
-## Quick start
-
-Requirements: a C++17 compiler (clang++ or g++) and `make`, on macOS or
-Linux. The disk index uses POSIX `pread`, so on Windows use WSL. There are no
-other dependencies.
+You just need a C++17 compiler and make. It works on macOS and Linux. On Windows you'd need WSL since it uses pread. There are no other libraries to install.
 
 ```bash
-make             # builds bin/build_index, bin/search, bin/evaluate, bin/run_tests
-make test        # runs the test suite
-./scripts/demo.sh  # build + test + index Cranfield + evaluate + example query
+make
+make test
+./scripts/demo.sh
 ```
 
-The Cranfield collection is included in `data/`, so the demo works right
-after cloning.
+The demo script builds everything, runs the tests, indexes the Cranfield dataset (it's included in the repo), runs all the Cranfield queries, and does one example search.
 
-## Usage
+## Using the tools
 
-### Build an index
+Build an index from a corpus file (one document per line):
 
 ```bash
 ./bin/build_index --corpus data/cranfield/cranfield.dat --out indexes/cranfield
 ```
 
-| Option | Meaning |
-|---|---|
-| `--corpus FILE` | Line corpus: one document per line; doc id = line number |
-| `--out DIR` | Index directory to create |
-| `--stopwords FILE` | Stopword list (default `data/stopwords.txt`; `none` keeps every term) |
-
-It prints corpus and index statistics, build time broken down into reading,
-tokenizing, and inserting, index size on disk, and peak memory.
-
-### Search
+Search it with one query:
 
 ```bash
-# one query
-./bin/search --index indexes/cranfield --corpus data/cranfield/cranfield.dat \
-  --k 5 --query "heat transfer in hypersonic boundary layers"
-
-# interactive: one query per line, empty line or Ctrl-D to quit
-./bin/search --index indexes/cranfield --corpus data/cranfield/cranfield.dat
+./bin/search --index indexes/cranfield --corpus data/cranfield/cranfield.dat --k 5 --query "heat transfer in hypersonic boundary layers"
 ```
 
-| Option | Meaning |
-|---|---|
-| `--index DIR` | Index built by `build_index` |
-| `--query TEXT` | Run one query and exit (omit for interactive mode) |
-| `--k N` | Number of results (default 10) |
-| `--corpus FILE` | Original corpus, used only to print result snippets |
-| `--k1 X`, `--b X` | BM25 parameters (default 1.2 and 0.75) |
+If you leave off --query, it lets you type queries one at a time. Press enter on an empty line to quit. The --corpus part is optional and is only used to print a preview of each result.
 
-### Evaluate
+Run all the queries and score them against the relevance judgments:
 
 ```bash
-./bin/evaluate --index indexes/cranfield \
-  --queries data/cranfield/cranfield-queries.txt \
-  --qrels data/cranfield/cranfield-qrels.txt \
-  --run runs/cranfield-bm25.txt
+./bin/evaluate --index indexes/cranfield --queries data/cranfield/cranfield-queries.txt --qrels data/cranfield/cranfield-qrels.txt
 ```
 
-| Option | Meaning |
-|---|---|
-| `--queries FILE` | One query per line |
-| `--qrels FILE` | Judgments: `query_id doc_id grade` per line |
-| `--depth N` | Results retrieved per query (default 1000) |
-| `--qid-start N` | Query id of the first line (default: smallest id in the qrels) |
-| `--warmup N` | Untimed passes over all queries before measuring (default 0) |
-| `--run FILE` | Also write a TREC-format run file |
-| `--k1 X`, `--b X` | BM25 parameters |
+Some other options:
 
-Two run files from different index back ends can be compared with `diff`. If
-a change only affects storage, they must be identical.
+- --k1 and --b change the BM25 parameters (defaults are 1.2 and 0.75)
+- --depth sets how many results to get per query (default 1000)
+- --warmup N runs all the queries N times first without timing them
+- --run FILE saves the results in TREC format, so you can diff two runs to make sure they match
+- --stopwords none on build_index keeps every word
+
+Running any tool with --help prints its options.
 
 ## How it works
 
-```
-line corpus ──► Tokenizer ──► InMemoryIndex ──► write_index ──► index directory
-                                                                 │
-query ──► Tokenizer ──► Bm25Searcher ──► Index interface ◄── DiskIndex (pread)
-                              │
-                              └──► top-K results ──► metrics / output
-```
+When you build an index, the corpus gets read one line at a time. Each line is one document, and its line number is its doc id. The tokenizer turns the line into terms, and each term gets added to that term's posting list. A posting is just the doc id and how many times the term shows up in that doc. Since documents come in order, the posting lists end up sorted by doc id without any extra work.
 
-| File | Role |
-|---|---|
-| `src/tokenizer.*` | Lowercases ASCII, splits on anything that is not `[a-z0-9]`, removes stopwords |
-| `src/inmemory_index.*` | Builds posting lists in RAM. Documents arrive in id order, so lists are sorted for free; term frequencies come from sorting each document's term ids |
-| `src/index_writer.*` | Serializes an in-memory index to the on-disk format |
-| `src/disk_index.*` | Opens an index directory: loads the lexicon and doc lengths, then reads posting lists from `postings.bin` with `pread` on demand |
-| `src/index.h` | The `Index` interface that the searcher depends on; every storage back end implements it |
-| `src/bm25.*` | Term-at-a-time BM25 with a dense score accumulator and partial-sort top-K |
-| `src/metrics.*` | Average precision, P@k, nDCG@k |
-| `src/corpus.*` | Line corpus streaming, random access for snippets, query and qrels loading |
-| `apps/*.cpp` | The three command-line programs |
-| `tests/run_tests.cpp` | Unit and integration tests |
+After that, the whole index gets written to a folder with these files:
 
-### On-disk index format (version 1)
+- header.bin has basic info like the number of documents and terms
+- doclens.bin has the length of every document (needed for BM25)
+- lexicon.bin has every term, along with where its posting list starts in postings.bin and how long it is
+- postings.bin has all the posting lists back to back
+- stopwords.txt is a copy of the stopword list, so queries get tokenized the same way the documents were
 
-An index is a directory:
+When you open an index, the lexicon and document lengths get loaded into memory, since they're small. The posting lists stay on disk. For each query term, it looks up the term in the lexicon and then does one pread to grab exactly that posting list. The exact byte layout is written out in src/disk_format.h.
 
-| File | Contents |
-|---|---|
-| `header.bin` | Magic `LREIDX01`, version, number of docs, number of terms, total tokens, size of `postings.bin` |
-| `doclens.bin` | `u32` length of every document |
-| `lexicon.bin` | Per term, sorted: `u32` length, term bytes, `u32` df, `u64` offset and `u64` byte length of its posting list |
-| `postings.bin` | All posting lists back to back; each posting is `u32` doc id + `u32` tf |
-| `stopwords.txt` | Stopword list used at build time, so queries are tokenized the same way |
+For ranking, each query term's BM25 score gets added up for every document that has the term, and then it picks the top K. Ties go to the lower doc id, and terms always get processed in the same order, so the scores come out exactly the same every time. That's important because it lets the tests check that a faster version of the index gives the exact same answers.
 
-Integers are little-endian. The lexicon and document lengths are loaded into
-memory when the index is opened. Posting lists stay on disk, and one query
-term costs one hash lookup plus one `pread`. `header.bin` is written last, so
-an interrupted build never looks like a complete index. Corrupt or truncated
-files are detected when the index is opened. The full layout is documented in
-[`src/disk_format.h`](src/disk_format.h).
+Where things are in the code:
 
-### Ranking
+- src/tokenizer: splitting text into terms
+- src/inmemory_index: building the index in memory
+- src/index_writer: saving the index to disk
+- src/disk_index: opening a saved index and reading posting lists with pread
+- src/index.h: the interface every kind of index implements, so the search code doesn't care which one it's using
+- src/bm25: BM25 scoring and picking the top K
+- src/metrics: MAP, precision, and nDCG
+- src/corpus: reading documents, queries, and relevance judgments
+- apps/: the three command line programs
+- tests/: the tests
+- scripts/: the demo script and the AP News script
 
-BM25 with idf = ln(1 + (N − df + 0.5) / (df + 0.5)) and the standard
-term-frequency normalization. Query terms are processed in a fixed (sorted)
-order and ties are broken by doc id, so results are deterministic down to the
-last bit of the score. That property is what makes the storage experiments
-trustworthy: a faster back end that changes the results fails the tests.
+## Data
 
-## Baseline results
+Cranfield is included. It's 1,400 short aeronautics abstracts with 225 queries.
 
-Measured 2026-11-22 on an Apple M2 Pro (12 cores, 16 GB RAM), macOS, with
-`-O2`, a single thread, BM25 k1 = 1.2 and b = 0.75, 1000 results per query, and
-no stemming.
+AP News is the bigger one I use for performance testing. It's 164,465 news articles (about 440 MB) with 100 queries, 99 of which have relevance judgments. It's too big for GitHub, so it isn't in the repo. If you have it, put it in data/apnews/ and run ./scripts/apnews.sh. There are more details in data/README.md.
 
-| | Cranfield | AP News |
-|---|---|---|
-| Documents | 1,400 | 164,465 |
-| Corpus size | 1.4 MiB | 436.6 MiB |
-| Unique terms | 7,200 | 229,388 |
-| Postings | 87,964 | 29,843,474 |
-| Build time (in memory) | 0.02 s | 6.9 s (24K docs/s) |
-| Index size on disk | 0.9 MiB | 235.3 MiB |
-| Peak memory while building | 4.2 MiB | 355.6 MiB |
-| MAP | 0.2788 | 0.2139 |
-| nDCG@10 | 0.3407 | 0.3917 |
-| P@10 | 0.2240 | 0.3687 |
-| Query latency p50 / p95 | 0.04 / 0.07 ms | 0.29 / 1.28 ms (warm) |
+## Results so far
 
-On AP News, build time splits roughly evenly between tokenizing (2.7 s) and
-inserting into the index (2.9 s), with 1.3 s spent reading lines. Latency is
-dominated by queries with common terms: one AP News query pass reads 42 MiB of
-postings.
+These were measured on November 22, 2026 on my laptop (Apple M2 Pro, 16 GB RAM), using one thread and BM25 with k1 = 1.2 and b = 0.75. There's no stemming yet.
 
-## Testing
+Cranfield:
+- 1,400 documents, 7,200 unique terms
+- Builds in 0.02 seconds, and the index is 0.9 MB
+- MAP 0.279, nDCG@10 0.341, P@10 0.224
+- About 0.04 ms per query
 
-```bash
-make test
-```
+AP News:
+- 164,465 documents, 229,388 unique terms, about 30 million postings
+- Builds in 6.9 seconds, and the index is 235 MB
+- Building it uses about 356 MB of memory at its peak
+- MAP 0.214, nDCG@10 0.392, P@10 0.369
+- Median query takes 0.29 ms, and the slowest 5% take about 1.3 ms or more
 
-The tests cover the tokenizer rules, stopword loading, posting list
-construction, BM25 scores against a hand-written formula, deterministic
-tie-breaking, disk round-trips, corruption detection, and the evaluation
-metrics. The last test builds the Cranfield index both in memory and on disk
-and checks that all 225 queries return the same top 100 documents with
-bit-identical scores.
+A couple of things I noticed: building the AP News index spends about as much time tokenizing (2.7 s) as it does adding to the index (2.9 s). The uncompressed index is also pretty big, at about half the size of the raw text, since every posting takes 8 bytes even though most term counts are tiny.
 
-## Roadmap
+## Tests
 
-Each step changes one systems component and keeps the corpus, queries, and
-ranking fixed, so the measured difference comes from that component alone.
+Run make test. The tests check the tokenizer, building posting lists, BM25 scores against the formula worked out by hand, saving and loading an index, catching a corrupted index file, and the evaluation metrics. The biggest one builds the Cranfield index both in memory and on disk, runs all 225 queries on both, and checks that the top 100 results and their scores match exactly.
 
-1. **Posting list compression**: d-gaps + variable-byte encoding vs. the
-   current raw 8-byte postings. Measure index size, bytes read per query,
-   decode cost, and latency.
-2. **Parallel index construction**: per-thread partial indexes merged at the
-   end vs. the single-threaded baseline. Measure speedup at 1/2/4/8 threads,
-   merge cost, and peak memory.
-3. **Memory-mapped postings** (if time permits): `mmap` vs. `pread`, warm and
-   cold page cache.
-4. Benchmark scripts that produce the comparison tables, plus a design write-up.
+## What's next
 
-## Repository layout
-
-```
-apps/      command-line programs (build_index, search, evaluate)
-src/       engine library
-tests/     test suite
-scripts/   demo.sh (Cranfield end to end), apnews.sh (AP News)
-data/      Cranfield collection, stopword list, data formats (AP News not included)
-```
+1. Compressing the posting lists (storing gaps between doc ids with variable byte encoding) and seeing how much smaller and faster it gets
+2. Building the index with multiple threads, where each thread builds its own part and they get merged at the end, then checking the speedup with 1, 2, 4, and 8 threads
+3. If I have time, comparing mmap to pread for reading posting lists
+4. Scripts to run the benchmarks and a write-up of the results
