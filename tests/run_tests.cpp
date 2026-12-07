@@ -13,6 +13,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -24,6 +25,7 @@
 #include "index_writer.h"
 #include "inmemory_index.h"
 #include "metrics.h"
+#include "parallel_build.h"
 #include "tokenizer.h"
 
 namespace fs = std::filesystem;
@@ -188,6 +190,48 @@ void chunked_build_matches_single_build_on_cranfield() {
         }
         CHECK(different_lists == 0);
     }
+}
+
+std::string read_file(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+void parallel_build_writes_identical_files() {
+    const std::string corpus = "data/cranfield/cranfield.dat";
+    if (!fs::exists(corpus)) {
+        std::cout << "  (skipped: Cranfield data not found; run from the repository root)\n";
+        return;
+    }
+    const Tokenizer tok = Tokenizer::from_stopword_file("data/stopwords.txt");
+    const InMemoryIndex single = build_from_line_corpus(corpus, tok);
+    const std::vector<std::string> files{"header.bin", "doclens.bin", "lexicon.bin", "postings.bin", "stopwords.txt"};
+
+    for (Codec codec : {Codec::Raw, Codec::Vbyte}) {
+        TempDir expected_dir(std::string("parallel_expected_") + codec_name(codec));
+        write_index(single, tok, expected_dir.path.string(), codec);
+
+        for (size_t threads : {1, 2, 3, 4, 7}) {
+            ParallelBuildStats stats;
+            const InMemoryIndex built = build_parallel(corpus, tok, threads, &stats);
+            CHECK(stats.threads == threads);
+            CHECK(stats.thread_seconds.size() == threads);
+
+            TempDir dir("parallel_" + std::to_string(threads));
+            write_index(built, tok, dir.path.string(), codec);
+            // the whole point: more threads, same bytes on disk
+            for (const auto& f : files) CHECK(read_file(dir.path / f) == read_file(expected_dir.path / f));
+        }
+    }
+
+    // a missing corpus should throw like normal, not crash in a thread
+    bool threw = false;
+    try {
+        build_parallel("data/does-not-exist.dat", tok, 4);
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+    CHECK(threw);
 }
 
 void bm25_scores_match_formula() {
@@ -494,6 +538,7 @@ int main() {
         {"split_corpus_on_line_boundaries", split_corpus_on_line_boundaries},
         {"merge_shifts_doc_ids", merge_shifts_doc_ids},
         {"chunked_build_matches_single_build_on_cranfield", chunked_build_matches_single_build_on_cranfield},
+        {"parallel_build_writes_identical_files", parallel_build_writes_identical_files},
         {"bm25_scores_match_formula", bm25_scores_match_formula},
         {"bm25_ties_break_by_doc_id", bm25_ties_break_by_doc_id},
         {"disk_roundtrip_small", disk_roundtrip_small},

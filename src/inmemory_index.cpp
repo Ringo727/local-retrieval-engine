@@ -58,6 +58,9 @@ uint64_t InMemoryIndex::num_postings() const {
 }
 
 InMemoryIndex InMemoryIndex::merge(std::vector<InMemoryIndex> parts) {
+    // one part is already the whole index, no point copying it
+    if (parts.size() == 1) return std::move(parts[0]);
+
     InMemoryIndex out;
     uint64_t total_docs = 0;
     for (const auto& part : parts) total_docs += part.num_docs();

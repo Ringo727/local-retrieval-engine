@@ -3,7 +3,9 @@
 
 CXX      ?= c++
 CXXFLAGS ?= -std=c++17 -O2 -g -Wall -Wextra -Wpedantic
-CPPFLAGS += -Isrc -MMD -MP
+CPPFLAGS += -Isrc -MMD -MP -pthread
+# std::thread needs this on some linux setups (harmless on macOS)
+LDFLAGS  += -pthread
 
 BUILD := build
 BIN   := bin
