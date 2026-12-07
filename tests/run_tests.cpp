@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "bm25.h"
+#include "codec.h"
 #include "corpus.h"
 #include "disk_index.h"
 #include "index_writer.h"
@@ -215,6 +216,90 @@ void disk_detects_corruption() {
     CHECK(threw);
 }
 
+void vbyte_known_values() {
+    auto enc = [](uint32_t v) {
+        std::vector<uint8_t> out;
+        vbyte_encode(v, out);
+        return out;
+    };
+    // worked out by hand: 7 bits per byte, low bits first, high bit = more bytes
+    CHECK((enc(0) == std::vector<uint8_t>{0x00}));
+    CHECK((enc(127) == std::vector<uint8_t>{0x7f}));
+    CHECK((enc(128) == std::vector<uint8_t>{0x80, 0x01}));
+    CHECK((enc(300) == std::vector<uint8_t>{0xac, 0x02}));
+    CHECK((enc(UINT32_MAX) == std::vector<uint8_t>{0xff, 0xff, 0xff, 0xff, 0x0f}));
+
+    // values right at each byte length boundary should come back the same
+    const std::vector<uint32_t> edges{0,       1,           127,         128,        16383,     16384,
+                                      2097151, 2097152,     268435455,   268435456,  UINT32_MAX};
+    const std::vector<size_t> lengths{1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5};
+    std::vector<uint8_t> all;
+    for (size_t i = 0; i < edges.size(); ++i) {
+        CHECK(enc(edges[i]).size() == lengths[i]);
+        vbyte_encode(edges[i], all);
+    }
+    const uint8_t* p = all.data();
+    for (uint32_t v : edges) CHECK(vbyte_decode(p, all.data() + all.size()) == v);
+    CHECK(p == all.data() + all.size());
+}
+
+void vbyte_rejects_corrupt_bytes() {
+    auto throws = [](std::vector<uint8_t> bytes) {
+        const uint8_t* p = bytes.data();
+        try {
+            vbyte_decode(p, bytes.data() + bytes.size());
+        } catch (const std::runtime_error&) {
+            return true;
+        }
+        return false;
+    };
+    CHECK(throws({}));                                    // nothing there
+    CHECK(throws({0x80}));                                // says more bytes follow but there aren't any
+    CHECK(throws({0xff, 0xff, 0xff, 0xff, 0x10}));        // 5th byte has more than 4 bits
+    CHECK(throws({0x80, 0x80, 0x80, 0x80, 0x80, 0x01}));  // 6 bytes long
+}
+
+void postings_codec_roundtrip() {
+    // gaps 0, 3, 127, 1 and tfs 1, 2, 1, 300 -> 9 bytes instead of 32 raw
+    const std::vector<Posting> list{{0, 1}, {3, 2}, {130, 1}, {131, 300}};
+    std::vector<uint8_t> bytes;
+    encode_postings(list, bytes);
+    CHECK((bytes == std::vector<uint8_t>{0x00, 0x01, 0x03, 0x02, 0x7f, 0x01, 0x01, 0xac, 0x02}));
+
+    std::vector<Posting> back{{99, 99}};  // junk that should get replaced
+    decode_postings(bytes.data(), bytes.size(), 4, back);
+    CHECK(back == list);
+
+    std::vector<uint8_t> none;
+    encode_postings({}, none);
+    CHECK(none.empty());
+    decode_postings(none.data(), 0, 0, back);
+    CHECK(back.empty());
+
+    // big doc ids and tfs
+    const std::vector<Posting> big{{5, UINT32_MAX}, {UINT32_MAX - 1, 1}, {UINT32_MAX, 7}};
+    bytes.clear();
+    encode_postings(big, bytes);
+    decode_postings(bytes.data(), bytes.size(), 3, back);
+    CHECK(back == big);
+
+    // the count and the byte size have to agree
+    auto throws = [&](const std::vector<uint8_t>& b, uint32_t count) {
+        try {
+            decode_postings(b.data(), b.size(), count, back);
+        } catch (const std::runtime_error&) {
+            return true;
+        }
+        return false;
+    };
+    bytes.clear();
+    encode_postings(list, bytes);
+    CHECK(throws(bytes, 3));                                       // extra bytes left over
+    CHECK(throws(bytes, 5));                                       // runs out of bytes
+    CHECK(throws({0x05, 0x01, 0x00, 0x01}, 2));                    // gap of 0 means a repeated doc id
+    CHECK(throws({0xfe, 0xff, 0xff, 0xff, 0x0f, 0x01, 0x05, 0x01}, 2));  // doc id goes past 32 bits
+}
+
 void metrics_known_values() {
     const std::vector<DocId> ranked{1, 2, 3, 4};
     const Judgments judged{{2, 1}, {4, 2}, {9, 1}, {3, 0}};
@@ -287,6 +372,9 @@ int main() {
         {"disk_roundtrip_small", disk_roundtrip_small},
         {"io_mode_names", io_mode_names},
         {"disk_detects_corruption", disk_detects_corruption},
+        {"vbyte_known_values", vbyte_known_values},
+        {"vbyte_rejects_corrupt_bytes", vbyte_rejects_corrupt_bytes},
+        {"postings_codec_roundtrip", postings_codec_roundtrip},
         {"metrics_known_values", metrics_known_values},
         {"disk_matches_memory_on_cranfield", disk_matches_memory_on_cranfield},
     };
