@@ -9,17 +9,33 @@
 
 namespace lre {
 
-// An index stored on disk (see disk_format.h).
+// how posting lists get read out of postings.bin when a query comes in
+enum class IoMode {
+    // one pread() call per posting list, which copies it from the os page
+    // cache into our buffer
+    Pread,
+    // map all of postings.bin into memory once when the index opens. reading a
+    // list is then just a memcpy out of the mapping. the first time a page gets
+    // touched it page faults and the kernel pulls it in from the page cache
+    // (or from disk if it isn't cached yet)
+    Mmap,
+};
+
+// "pread" or "mmap", throws for anything else
+IoMode parse_io_mode(const std::string& name);
+const char* io_mode_name(IoMode mode);
+
+// an index stored on disk (see disk_format.h)
 //
-// Opening it loads the header, document lengths, and lexicon into memory.
-// Posting lists stay on disk and are fetched per query with pread(2), using
-// the lexicon's (offset, length) for the term. This is the "explicit I/O"
-// baseline that later back ends (mmap, compressed postings) are compared
-// against.
+// opening it loads the header, doc lengths, and lexicon into memory. posting
+// lists stay on disk and get fetched per query using the term's (offset,
+// length) from the lexicon, either with pread or through mmap (see IoMode).
+// both modes give back the exact same postings, only how the bytes get from
+// the file to us is different
 class DiskIndex : public Index {
 public:
     // Throws std::runtime_error if the directory is missing files or is corrupt.
-    explicit DiskIndex(const std::string& dir);
+    explicit DiskIndex(const std::string& dir, IoMode mode = IoMode::Pread);
     ~DiskIndex() override;
 
     DiskIndex(const DiskIndex&) = delete;
@@ -31,6 +47,7 @@ public:
     bool postings(const std::string& term, std::vector<Posting>& out) const override;
 
     const std::string& dir() const { return dir_; }
+    IoMode io_mode() const { return mode_; }
     size_t num_terms() const { return lexicon_.size(); }
     uint64_t total_tokens() const { return total_tokens_; }
     uint64_t postings_bytes() const { return postings_bytes_; }
@@ -38,7 +55,9 @@ public:
     // Path of the stopword list stored with this index.
     std::string stopwords_path() const;
 
-    // I/O counters for postings.bin since open (or the last reset).
+    // i/o counters for postings.bin since open (or the last reset).
+    // bytes_read counts posting bytes fetched in either mode. read_calls only
+    // counts pread calls so it just stays 0 in mmap mode
     uint64_t bytes_read() const { return bytes_read_; }
     uint64_t read_calls() const { return read_calls_; }
     void reset_io_stats() const {
@@ -54,12 +73,14 @@ private:
     };
 
     std::string dir_;
+    IoMode mode_;
     uint32_t num_docs_ = 0;
     uint64_t total_tokens_ = 0;
     uint64_t postings_bytes_ = 0;
     std::vector<uint32_t> doc_lens_;
     std::unordered_map<std::string, TermInfo> lexicon_;
     int postings_fd_ = -1;
+    const char* map_ = nullptr;  // start of the mapped postings.bin, only used in mmap mode
 
     mutable uint64_t bytes_read_ = 0;
     mutable uint64_t read_calls_ = 0;

@@ -1,6 +1,7 @@
 #include "disk_index.h"
 
 #include <fcntl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -71,7 +72,17 @@ private:
 
 }  // namespace
 
-DiskIndex::DiskIndex(const std::string& dir) : dir_(dir) {
+IoMode parse_io_mode(const std::string& name) {
+    if (name == "pread") return IoMode::Pread;
+    if (name == "mmap") return IoMode::Mmap;
+    throw std::runtime_error("unknown I/O mode '" + name + "' (expected pread or mmap)");
+}
+
+const char* io_mode_name(IoMode mode) {
+    return mode == IoMode::Mmap ? "mmap" : "pread";
+}
+
+DiskIndex::DiskIndex(const std::string& dir, IoMode mode) : dir_(dir), mode_(mode) {
     const fs::path root(dir);
     if (!fs::exists(root / disk::kHeaderFile)) {
         throw std::runtime_error("no index found in '" + dir + "' (missing " + disk::kHeaderFile + ")");
@@ -140,9 +151,24 @@ DiskIndex::DiskIndex(const std::string& dir) : dir_(dir) {
         postings_fd_ = -1;
         throw std::runtime_error("corrupt index: postings.bin size does not match header");
     }
+
+    // map the whole file read only. this just reserves address space, nothing
+    // actually gets read until a page is touched. (mmap fails on a length of 0
+    // but an index with no postings has nothing to read anyway)
+    if (mode_ == IoMode::Mmap && postings_bytes_ > 0) {
+        void* addr = ::mmap(nullptr, static_cast<size_t>(postings_bytes_), PROT_READ, MAP_PRIVATE, postings_fd_, 0);
+        if (addr == MAP_FAILED) {
+            const int err = errno;
+            ::close(postings_fd_);
+            postings_fd_ = -1;
+            throw std::system_error(err, std::generic_category(), "mmap " + postings_path);
+        }
+        map_ = static_cast<const char*>(addr);
+    }
 }
 
 DiskIndex::~DiskIndex() {
+    if (map_) ::munmap(const_cast<char*>(map_), static_cast<size_t>(postings_bytes_));
     if (postings_fd_ >= 0) ::close(postings_fd_);
 }
 
@@ -161,6 +187,16 @@ bool DiskIndex::postings(const std::string& term, std::vector<Posting>& out) con
 
     out.resize(info.df);
     char* dst = reinterpret_cast<char*>(out.data());
+
+    if (mode_ == IoMode::Mmap) {
+        // no system call here, the bytes are already in our address space.
+        // the lexicon check in the constructor already made sure offset +
+        // num_bytes fits inside the mapping
+        if (info.num_bytes > 0) std::memcpy(dst, map_ + info.offset, static_cast<size_t>(info.num_bytes));
+        bytes_read_ += info.num_bytes;
+        return true;
+    }
+
     uint64_t done = 0;
     // pread may return fewer bytes than requested, so keep reading until the
     // whole posting list has arrived.

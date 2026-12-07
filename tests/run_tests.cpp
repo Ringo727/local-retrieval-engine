@@ -3,7 +3,8 @@
 // The most important test is `disk_matches_memory_on_cranfield`: it enforces
 // the project's core rule that a storage back end may change speed, but never
 // results. Every query must return the same documents with bit-identical
-// scores from the on-disk index as from the in-memory reference index.
+// scores from the on-disk index as from the in-memory reference index
+// (checked for both pread and mmap)
 
 #include <unistd.h>
 
@@ -153,22 +154,40 @@ void disk_roundtrip_small() {
     const auto mem = build_from_strings({"the cat sat", "the dog", "", "cat cat dog bird"}, tok);
     write_index(mem, tok, dir.path.string());
 
-    const DiskIndex disk(dir.path.string());
-    CHECK(disk.num_docs() == mem.num_docs());
-    CHECK(disk.num_terms() == mem.num_terms());
-    CHECK(disk.doc_lens() == mem.doc_lens());
-    CHECK(disk.avg_doc_len() == mem.avg_doc_len());
+    for (IoMode mode : {IoMode::Pread, IoMode::Mmap}) {
+        const DiskIndex disk(dir.path.string(), mode);
+        CHECK(disk.io_mode() == mode);
+        CHECK(disk.num_docs() == mem.num_docs());
+        CHECK(disk.num_terms() == mem.num_terms());
+        CHECK(disk.doc_lens() == mem.doc_lens());
+        CHECK(disk.avg_doc_len() == mem.avg_doc_len());
 
-    std::vector<Posting> a, b;
-    for (const auto& term : mem.terms()) {
-        CHECK(mem.postings(term, a));
-        CHECK(disk.postings(term, b));
-        CHECK(a == b);
+        std::vector<Posting> a, b;
+        for (const auto& term : mem.terms()) {
+            CHECK(mem.postings(term, a));
+            CHECK(disk.postings(term, b));
+            CHECK(a == b);
+        }
+        CHECK(!disk.postings("the", b));  // stopword was never indexed
+        CHECK(disk.bytes_read() == mem.num_postings() * sizeof(Posting));
+        CHECK((disk.read_calls() == 0) == (mode == IoMode::Mmap));  // mmap never calls pread
+
+        const Tokenizer disk_tok = Tokenizer::from_stopword_file(disk.stopwords_path());
+        CHECK(disk_tok.stopwords() == tok.stopwords());
     }
-    CHECK(!disk.postings("the", b));  // stopword was never indexed
+}
 
-    const Tokenizer disk_tok = Tokenizer::from_stopword_file(disk.stopwords_path());
-    CHECK(disk_tok.stopwords() == tok.stopwords());
+void io_mode_names() {
+    CHECK(parse_io_mode("pread") == IoMode::Pread);
+    CHECK(parse_io_mode("mmap") == IoMode::Mmap);
+    CHECK(std::string(io_mode_name(parse_io_mode("mmap"))) == "mmap");
+    bool threw = false;
+    try {
+        parse_io_mode("MMAP");
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+    CHECK(threw);
 }
 
 void disk_detects_corruption() {
@@ -212,6 +231,26 @@ void metrics_known_values() {
     CHECK(ndcg_at_k(ranked, Judgments{}, 10) == 0.0);
 }
 
+// runs every query on both indexes and returns how many of them came back with
+// a different top 100 (different docs, order, or scores). scores have to match
+// exactly, not just be close
+size_t count_mismatched_queries(const Index& a, const Index& b, const Tokenizer& tok,
+                                const std::vector<std::string>& queries) {
+    Bm25Searcher sa(a, tok);
+    Bm25Searcher sb(b, tok);
+    size_t mismatches = 0;
+    for (const auto& q : queries) {
+        const auto ra = sa.search(q, 100);
+        const auto rb = sb.search(q, 100);
+        bool same = ra.size() == rb.size();
+        for (size_t i = 0; same && i < ra.size(); ++i) {
+            same = ra[i].doc == rb[i].doc && ra[i].score == rb[i].score;
+        }
+        if (!same) ++mismatches;
+    }
+    return mismatches;
+}
+
 void disk_matches_memory_on_cranfield() {
     const std::string corpus = "data/cranfield/cranfield.dat";
     const std::string queries_path = "data/cranfield/cranfield-queries.txt";
@@ -224,26 +263,16 @@ void disk_matches_memory_on_cranfield() {
     const Tokenizer tok = Tokenizer::from_stopword_file("data/stopwords.txt");
     const auto mem = build_from_line_corpus(corpus, tok);
     write_index(mem, tok, dir.path.string());
-    const DiskIndex disk(dir.path.string());
+    const auto queries = read_lines(queries_path);
 
     CHECK(mem.num_docs() == 1400);
-    CHECK(disk.num_docs() == mem.num_docs());
+    CHECK(queries.size() == 225);
 
-    Bm25Searcher mem_searcher(mem, tok);
-    Bm25Searcher disk_searcher(disk, tok);
-    size_t compared = 0, mismatches = 0;
-    for (const auto& q : read_lines(queries_path)) {
-        const auto a = mem_searcher.search(q, 100);
-        const auto b = disk_searcher.search(q, 100);
-        bool same = a.size() == b.size();
-        for (size_t i = 0; same && i < a.size(); ++i) {
-            same = a[i].doc == b[i].doc && a[i].score == b[i].score;  // exact, not approximate
-        }
-        if (!same) ++mismatches;
-        ++compared;
+    for (IoMode mode : {IoMode::Pread, IoMode::Mmap}) {
+        const DiskIndex disk(dir.path.string(), mode);
+        CHECK(disk.num_docs() == mem.num_docs());
+        CHECK(count_mismatched_queries(mem, disk, tok, queries) == 0);
     }
-    CHECK(compared == 225);
-    CHECK(mismatches == 0);
 }
 
 }  // namespace
@@ -256,6 +285,7 @@ int main() {
         {"bm25_scores_match_formula", bm25_scores_match_formula},
         {"bm25_ties_break_by_doc_id", bm25_ties_break_by_doc_id},
         {"disk_roundtrip_small", disk_roundtrip_small},
+        {"io_mode_names", io_mode_names},
         {"disk_detects_corruption", disk_detects_corruption},
         {"metrics_known_values", metrics_known_values},
         {"disk_matches_memory_on_cranfield", disk_matches_memory_on_cranfield},
