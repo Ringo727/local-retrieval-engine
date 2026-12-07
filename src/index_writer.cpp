@@ -45,7 +45,7 @@ private:
 
 }  // namespace
 
-void write_index(const InMemoryIndex& index, const Tokenizer& tokenizer, const std::string& dir) {
+void write_index(const InMemoryIndex& index, const Tokenizer& tokenizer, const std::string& dir, Codec codec) {
     fs::create_directories(dir);
     const fs::path root(dir);
 
@@ -70,11 +70,18 @@ void write_index(const InMemoryIndex& index, const Tokenizer& tokenizer, const s
 
     {
         BinaryWriter postings(root / disk::kPostingsFile);
+        std::vector<uint8_t> encoded;  // reused for every list so it only allocates a few times
         for (uint32_t id : order) {
             const auto& list = index.list(id);
-            const uint64_t n = list.size() * sizeof(Posting);
-            entries[id] = {postings.written(), n};
-            postings.bytes(list.data(), n);
+            const uint64_t offset = postings.written();
+            if (codec == Codec::Vbyte) {
+                encoded.clear();
+                encode_postings(list, encoded);
+                postings.bytes(encoded.data(), encoded.size());
+            } else {
+                postings.bytes(list.data(), list.size() * sizeof(Posting));
+            }
+            entries[id] = {offset, postings.written() - offset};
         }
         postings_bytes = postings.written();
         postings.close();
@@ -112,6 +119,7 @@ void write_index(const InMemoryIndex& index, const Tokenizer& tokenizer, const s
         BinaryWriter header(root / disk::kHeaderFile);
         header.bytes(disk::kMagic, sizeof(disk::kMagic));
         header.u32(disk::kVersion);
+        header.u32(static_cast<uint32_t>(codec));
         header.u32(index.num_docs());
         header.u32(static_cast<uint32_t>(terms.size()));
         header.u64(index.total_tokens());

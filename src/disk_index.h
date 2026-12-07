@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "codec.h"
 #include "index.h"
 
 namespace lre {
@@ -31,7 +32,11 @@ const char* io_mode_name(IoMode mode);
 // lists stay on disk and get fetched per query using the term's (offset,
 // length) from the lexicon, either with pread or through mmap (see IoMode).
 // both modes give back the exact same postings, only how the bytes get from
-// the file to us is different
+// the file to us is different. if the index was built with --codec vbyte the
+// lists get decoded on the way out, so callers always see plain postings
+//
+// not safe to use from multiple threads at once (the i/o counters and the
+// read buffer are shared). open one per thread if that's ever needed
 class DiskIndex : public Index {
 public:
     // Throws std::runtime_error if the directory is missing files or is corrupt.
@@ -48,6 +53,7 @@ public:
 
     const std::string& dir() const { return dir_; }
     IoMode io_mode() const { return mode_; }
+    Codec codec() const { return codec_; }
     size_t num_terms() const { return lexicon_.size(); }
     uint64_t total_tokens() const { return total_tokens_; }
     uint64_t postings_bytes() const { return postings_bytes_; }
@@ -56,8 +62,8 @@ public:
     std::string stopwords_path() const;
 
     // i/o counters for postings.bin since open (or the last reset).
-    // bytes_read counts posting bytes fetched in either mode. read_calls only
-    // counts pread calls so it just stays 0 in mmap mode
+    // bytes_read counts posting bytes fetched in either mode (compressed bytes
+    // for vbyte). read_calls only counts pread calls so it just stays 0 in mmap mode
     uint64_t bytes_read() const { return bytes_read_; }
     uint64_t read_calls() const { return read_calls_; }
     void reset_io_stats() const {
@@ -72,8 +78,12 @@ private:
         uint64_t num_bytes;
     };
 
+    // pread exactly num_bytes starting at offset in postings.bin into dst
+    void read_exact(void* dst, uint64_t num_bytes, uint64_t offset) const;
+
     std::string dir_;
     IoMode mode_;
+    Codec codec_ = Codec::Raw;
     uint32_t num_docs_ = 0;
     uint64_t total_tokens_ = 0;
     uint64_t postings_bytes_ = 0;
@@ -84,6 +94,7 @@ private:
 
     mutable uint64_t bytes_read_ = 0;
     mutable uint64_t read_calls_ = 0;
+    mutable std::vector<uint8_t> read_buf_;  // compressed bytes from pread before decoding (vbyte only)
 };
 
 }  // namespace lre

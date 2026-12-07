@@ -100,12 +100,19 @@ DiskIndex::DiskIndex(const std::string& dir, IoMode mode) : dir_(dir), mode_(mod
         }
         const uint32_t version = cur.u32();
         if (version != disk::kVersion) {
-            throw std::runtime_error("unsupported index version " + std::to_string(version));
+            throw std::runtime_error("unsupported index version " + std::to_string(version) +
+                                     " (rebuild the index with build_index)");
         }
+        const uint32_t codec = cur.u32();
+        if (codec != static_cast<uint32_t>(Codec::Raw) && codec != static_cast<uint32_t>(Codec::Vbyte)) {
+            throw std::runtime_error("corrupt index: unknown codec " + std::to_string(codec) + " in header.bin");
+        }
+        codec_ = static_cast<Codec>(codec);
         num_docs_ = cur.u32();
         num_terms = cur.u32();
         total_tokens_ = cur.u64();
         postings_bytes_ = cur.u64();
+        if (!cur.done()) throw std::runtime_error("corrupt index: header.bin is the wrong size");
     }
 
     // doclens.bin
@@ -130,8 +137,12 @@ DiskIndex::DiskIndex(const std::string& dir, IoMode mode) : dir_(dir), mode_(mod
             info.df = cur.u32();
             info.offset = cur.u64();
             info.num_bytes = cur.u64();
-            if (info.num_bytes != static_cast<uint64_t>(info.df) * sizeof(Posting) ||
-                info.offset > postings_bytes_ || info.num_bytes > postings_bytes_ - info.offset) {
+            // raw lists are exactly 8 bytes per posting. a vbyte posting is two
+            // numbers of 1 to 5 bytes each, so 2 to 10 bytes per posting
+            const uint64_t df = info.df;
+            const bool size_ok = codec_ == Codec::Raw ? info.num_bytes == df * sizeof(Posting)
+                                                      : info.num_bytes >= 2 * df && info.num_bytes <= 10 * df;
+            if (!size_ok || info.offset > postings_bytes_ || info.num_bytes > postings_bytes_ - info.offset) {
                 throw std::runtime_error("corrupt index: bad lexicon entry for '" + term + "'");
             }
             lexicon_.emplace(std::move(term), info);
@@ -184,25 +195,47 @@ bool DiskIndex::postings(const std::string& term, std::vector<Posting>& out) con
     auto it = lexicon_.find(term);
     if (it == lexicon_.end()) return false;
     const TermInfo& info = it->second;
+    bytes_read_ += info.num_bytes;
 
-    out.resize(info.df);
-    char* dst = reinterpret_cast<char*>(out.data());
+    // the lexicon check in the constructor already made sure offset +
+    // num_bytes fits inside postings.bin (and so inside the mapping too)
 
-    if (mode_ == IoMode::Mmap) {
-        // no system call here, the bytes are already in our address space.
-        // the lexicon check in the constructor already made sure offset +
-        // num_bytes fits inside the mapping
-        if (info.num_bytes > 0) std::memcpy(dst, map_ + info.offset, static_cast<size_t>(info.num_bytes));
-        bytes_read_ += info.num_bytes;
+    if (codec_ == Codec::Raw) {
+        // raw lists on disk are already laid out exactly like Posting, so the
+        // bytes can go straight into out without any decoding
+        out.resize(info.df);
+        if (mode_ == IoMode::Mmap) {
+            // no system call here, the bytes are already in our address space
+            if (info.num_bytes > 0) std::memcpy(out.data(), map_ + info.offset, static_cast<size_t>(info.num_bytes));
+        } else {
+            read_exact(out.data(), info.num_bytes, info.offset);
+        }
         return true;
     }
 
+    // vbyte: find the compressed bytes and decode them into out. with mmap we
+    // can decode right out of the mapping, with pread they have to get copied
+    // into a buffer first
+    const uint8_t* bytes = nullptr;
+    if (mode_ == IoMode::Mmap) {
+        bytes = reinterpret_cast<const uint8_t*>(map_) + info.offset;
+    } else {
+        read_buf_.resize(static_cast<size_t>(info.num_bytes));
+        read_exact(read_buf_.data(), info.num_bytes, info.offset);
+        bytes = read_buf_.data();
+    }
+    decode_postings(bytes, static_cast<size_t>(info.num_bytes), info.df, out);
+    return true;
+}
+
+void DiskIndex::read_exact(void* dst, uint64_t num_bytes, uint64_t offset) const {
+    char* out = static_cast<char*>(dst);
     uint64_t done = 0;
     // pread may return fewer bytes than requested, so keep reading until the
     // whole posting list has arrived.
-    while (done < info.num_bytes) {
-        const ssize_t n = ::pread(postings_fd_, dst + done, static_cast<size_t>(info.num_bytes - done),
-                                  static_cast<off_t>(info.offset + done));
+    while (done < num_bytes) {
+        const ssize_t n = ::pread(postings_fd_, out + done, static_cast<size_t>(num_bytes - done),
+                                  static_cast<off_t>(offset + done));
         if (n < 0) {
             if (errno == EINTR) continue;
             throw std::system_error(errno, std::generic_category(), "pread postings.bin");
@@ -211,8 +244,6 @@ bool DiskIndex::postings(const std::string& term, std::vector<Posting>& out) con
         done += static_cast<uint64_t>(n);
         ++read_calls_;
     }
-    bytes_read_ += info.num_bytes;
-    return true;
 }
 
 }  // namespace lre

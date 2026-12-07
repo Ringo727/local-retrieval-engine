@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "index.h"
@@ -23,6 +24,16 @@
 // instead of 8
 
 namespace lre {
+
+// how postings.bin stores posting lists. the number is what goes in header.bin
+enum class Codec : uint32_t {
+    Raw = 0,    // 8 bytes per posting: u32 doc id, u32 tf
+    Vbyte = 1,  // doc gaps + tfs in variable byte encoding
+};
+
+// "raw" or "vbyte", throws for anything else
+Codec parse_codec(const std::string& name);
+const char* codec_name(Codec codec);
 
 // appends v to out
 inline void vbyte_encode(uint32_t v, std::vector<uint8_t>& out) {

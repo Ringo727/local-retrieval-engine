@@ -4,6 +4,16 @@
 
 namespace lre {
 
+Codec parse_codec(const std::string& name) {
+    if (name == "raw") return Codec::Raw;
+    if (name == "vbyte") return Codec::Vbyte;
+    throw std::runtime_error("unknown codec '" + name + "' (expected raw or vbyte)");
+}
+
+const char* codec_name(Codec codec) {
+    return codec == Codec::Vbyte ? "vbyte" : "raw";
+}
+
 void encode_postings(const std::vector<Posting>& list, std::vector<uint8_t>& out) {
     DocId prev = 0;
     for (const Posting& p : list) {

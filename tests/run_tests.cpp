@@ -150,32 +150,49 @@ void bm25_ties_break_by_doc_id() {
 }
 
 void disk_roundtrip_small() {
-    TempDir dir("roundtrip");
     const Tokenizer tok({"the"});
     const auto mem = build_from_strings({"the cat sat", "the dog", "", "cat cat dog bird"}, tok);
-    write_index(mem, tok, dir.path.string());
 
-    for (IoMode mode : {IoMode::Pread, IoMode::Mmap}) {
-        const DiskIndex disk(dir.path.string(), mode);
-        CHECK(disk.io_mode() == mode);
-        CHECK(disk.num_docs() == mem.num_docs());
-        CHECK(disk.num_terms() == mem.num_terms());
-        CHECK(disk.doc_lens() == mem.doc_lens());
-        CHECK(disk.avg_doc_len() == mem.avg_doc_len());
+    for (Codec codec : {Codec::Raw, Codec::Vbyte}) {
+        TempDir dir(std::string("roundtrip_") + codec_name(codec));
+        write_index(mem, tok, dir.path.string(), codec);
 
-        std::vector<Posting> a, b;
-        for (const auto& term : mem.terms()) {
-            CHECK(mem.postings(term, a));
-            CHECK(disk.postings(term, b));
-            CHECK(a == b);
+        for (IoMode mode : {IoMode::Pread, IoMode::Mmap}) {
+            const DiskIndex disk(dir.path.string(), mode);
+            CHECK(disk.io_mode() == mode);
+            CHECK(disk.codec() == codec);
+            CHECK(disk.num_docs() == mem.num_docs());
+            CHECK(disk.num_terms() == mem.num_terms());
+            CHECK(disk.doc_lens() == mem.doc_lens());
+            CHECK(disk.avg_doc_len() == mem.avg_doc_len());
+
+            std::vector<Posting> a, b;
+            for (const auto& term : mem.terms()) {
+                CHECK(mem.postings(term, a));
+                CHECK(disk.postings(term, b));
+                CHECK(a == b);
+            }
+            CHECK(!disk.postings("the", b));  // stopword was never indexed
+            CHECK(disk.bytes_read() == disk.postings_bytes());  // every list got read exactly once
+            CHECK((disk.read_calls() == 0) == (mode == IoMode::Mmap));  // mmap never calls pread
+
+            const Tokenizer disk_tok = Tokenizer::from_stopword_file(disk.stopwords_path());
+            CHECK(disk_tok.stopwords() == tok.stopwords());
         }
-        CHECK(!disk.postings("the", b));  // stopword was never indexed
-        CHECK(disk.bytes_read() == mem.num_postings() * sizeof(Posting));
-        CHECK((disk.read_calls() == 0) == (mode == IoMode::Mmap));  // mmap never calls pread
-
-        const Tokenizer disk_tok = Tokenizer::from_stopword_file(disk.stopwords_path());
-        CHECK(disk_tok.stopwords() == tok.stopwords());
     }
+}
+
+void codec_names() {
+    CHECK(parse_codec("raw") == Codec::Raw);
+    CHECK(parse_codec("vbyte") == Codec::Vbyte);
+    CHECK(std::string(codec_name(Codec::Vbyte)) == "vbyte");
+    bool threw = false;
+    try {
+        parse_codec("gzip");
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+    CHECK(threw);
 }
 
 void io_mode_names() {
@@ -214,6 +231,23 @@ void disk_detects_corruption() {
         threw = true;
     }
     CHECK(threw);
+
+    // an old version 1 index should get turned away with a "rebuild it" message
+    TempDir old_dir("old_version");
+    write_index(build_from_strings({"alpha beta"}, tok), tok, old_dir.path.string());
+    {
+        std::fstream header(old_dir.path / "header.bin", std::ios::in | std::ios::out | std::ios::binary);
+        const uint32_t v1 = 1;
+        header.seekp(8);  // the version comes right after the 8 byte magic
+        header.write(reinterpret_cast<const char*>(&v1), sizeof(v1));
+    }
+    std::string message;
+    try {
+        DiskIndex disk(old_dir.path.string());
+    } catch (const std::runtime_error& e) {
+        message = e.what();
+    }
+    CHECK(message.find("rebuild") != std::string::npos);
 }
 
 void vbyte_known_values() {
@@ -344,20 +378,29 @@ void disk_matches_memory_on_cranfield() {
         return;
     }
 
-    TempDir dir("cranfield");
     const Tokenizer tok = Tokenizer::from_stopword_file("data/stopwords.txt");
     const auto mem = build_from_line_corpus(corpus, tok);
-    write_index(mem, tok, dir.path.string());
     const auto queries = read_lines(queries_path);
 
     CHECK(mem.num_docs() == 1400);
     CHECK(queries.size() == 225);
 
-    for (IoMode mode : {IoMode::Pread, IoMode::Mmap}) {
-        const DiskIndex disk(dir.path.string(), mode);
-        CHECK(disk.num_docs() == mem.num_docs());
-        CHECK(count_mismatched_queries(mem, disk, tok, queries) == 0);
+    TempDir raw_dir("cranfield_raw");
+    TempDir vbyte_dir("cranfield_vbyte");
+    write_index(mem, tok, raw_dir.path.string(), Codec::Raw);
+    write_index(mem, tok, vbyte_dir.path.string(), Codec::Vbyte);
+
+    // every combination of codec and i/o mode has to give the exact same answers
+    for (const TempDir* dir : {&raw_dir, &vbyte_dir}) {
+        for (IoMode mode : {IoMode::Pread, IoMode::Mmap}) {
+            const DiskIndex disk(dir->path.string(), mode);
+            CHECK(disk.num_docs() == mem.num_docs());
+            CHECK(count_mismatched_queries(mem, disk, tok, queries) == 0);
+        }
     }
+
+    // and compression should actually make postings.bin smaller
+    CHECK(DiskIndex(vbyte_dir.path.string()).postings_bytes() < DiskIndex(raw_dir.path.string()).postings_bytes());
 }
 
 }  // namespace
@@ -371,6 +414,7 @@ int main() {
         {"bm25_ties_break_by_doc_id", bm25_ties_break_by_doc_id},
         {"disk_roundtrip_small", disk_roundtrip_small},
         {"io_mode_names", io_mode_names},
+        {"codec_names", codec_names},
         {"disk_detects_corruption", disk_detects_corruption},
         {"vbyte_known_values", vbyte_known_values},
         {"vbyte_rejects_corrupt_bytes", vbyte_rejects_corrupt_bytes},
