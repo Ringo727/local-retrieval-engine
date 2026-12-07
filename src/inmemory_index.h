@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "corpus.h"
 #include "index.h"
 #include "tokenizer.h"
 
@@ -36,6 +37,13 @@ public:
     const std::vector<std::string>& terms() const { return terms_; }
     const std::vector<Posting>& list(uint32_t term_id) const { return lists_[term_id]; }
 
+    // glues together indexes built from consecutive chunks of one corpus
+    // (parts[0] is the first chunk, then parts[1], ...). each part's doc ids
+    // start at 0, so they get shifted up by however many docs came before it.
+    // the result is exactly what one index over the whole corpus would be.
+    // parts get freed as they're merged to keep peak memory down
+    static InMemoryIndex merge(std::vector<InMemoryIndex> parts);
+
 private:
     std::unordered_map<std::string, uint32_t> term_ids_;
     std::vector<std::string> terms_;
@@ -57,5 +65,10 @@ struct BuildStats {
 // (single-threaded baseline).
 InMemoryIndex build_from_line_corpus(const std::string& corpus_path, const Tokenizer& tokenizer,
                                      BuildStats* stats = nullptr);
+
+// same thing but only for the lines in one chunk. doc ids start at 0 at the
+// first line of the chunk (merge fixes them up later)
+InMemoryIndex build_from_chunk(const std::string& corpus_path, const CorpusChunk& chunk, const Tokenizer& tokenizer,
+                               BuildStats* stats = nullptr);
 
 }  // namespace lre

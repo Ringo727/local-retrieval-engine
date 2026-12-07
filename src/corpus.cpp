@@ -1,5 +1,6 @@
 #include "corpus.h"
 
+#include <algorithm>
 #include <sstream>
 #include <stdexcept>
 
@@ -13,12 +14,51 @@ void strip_cr(std::string& line) {
 
 }  // namespace
 
+std::vector<CorpusChunk> split_corpus(const std::string& path, size_t n) {
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) throw std::runtime_error("cannot open corpus: " + path);
+    const auto size = static_cast<uint64_t>(in.tellg());
+    if (n == 0) n = 1;
+
+    std::vector<uint64_t> starts{0};
+    for (size_t i = 1; i < n; ++i) {
+        // aim for an even split, but never go backwards past the last boundary
+        uint64_t pos = std::max(size / n * i, starts.back());
+        // a line starts at pos if the byte right before it is '\n', so scan
+        // forward from pos - 1 until we pass a newline
+        if (pos > 0 && pos < size) {
+            in.clear();
+            in.seekg(static_cast<std::streamoff>(pos - 1));
+            char c = 0;
+            while (in.get(c) && c != '\n') {
+            }
+            pos = in ? static_cast<uint64_t>(in.tellg()) : size;  // no newline left means the rest is one line
+        }
+        starts.push_back(std::min(pos, size));
+    }
+
+    std::vector<CorpusChunk> chunks(n);
+    for (size_t i = 0; i < n; ++i) {
+        chunks[i].begin = starts[i];
+        chunks[i].end = i + 1 < n ? starts[i + 1] : size;
+    }
+    return chunks;
+}
+
 LineReader::LineReader(const std::string& path) : in_(path, std::ios::binary) {
     if (!in_) throw std::runtime_error("cannot open corpus: " + path);
 }
 
+LineReader::LineReader(const std::string& path, const CorpusChunk& chunk)
+    : in_(path, std::ios::binary), pos_(chunk.begin), end_(chunk.end) {
+    if (!in_) throw std::runtime_error("cannot open corpus: " + path);
+    in_.seekg(static_cast<std::streamoff>(chunk.begin));
+}
+
 bool LineReader::next(std::string& line) {
+    if (pos_ >= end_) return false;
     if (!std::getline(in_, line)) return false;
+    pos_ += line.size() + 1;  // +1 for the '\n' that getline ate (before stripping any '\r')
     strip_cr(line);
     return true;
 }

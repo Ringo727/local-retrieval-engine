@@ -10,19 +10,36 @@
 
 namespace lre {
 
+// a byte range [begin, end) of a line corpus. begin is always the start of a
+// line, so a chunk holds whole lines only
+struct CorpusChunk {
+    uint64_t begin = 0;
+    uint64_t end = 0;
+};
+
+// splits a line corpus into n chunks of about the same size, in file order.
+// each boundary gets pushed forward to the start of the next line so no line
+// gets cut in half. chunks can come out empty (like if the file has fewer
+// lines than n), which is fine
+std::vector<CorpusChunk> split_corpus(const std::string& path, size_t n);
+
 // Streams a "line corpus": one document per line, and a document's id is its
 // 0-based line number. Lines are read one at a time, so the raw corpus never
 // has to fit in memory.
 class LineReader {
 public:
     explicit LineReader(const std::string& path);
+    // only reads the lines inside chunk
+    LineReader(const std::string& path, const CorpusChunk& chunk);
 
-    // Reads the next line into `line` (without the trailing "\n" or "\r\n").
-    // Returns false at end of file.
+    // reads the next line into `line` (without the trailing "\n" or "\r\n").
+    // returns false at the end of the file or the end of the chunk
     bool next(std::string& line);
 
 private:
     std::ifstream in_;
+    uint64_t pos_ = 0;           // byte offset of the next line
+    uint64_t end_ = UINT64_MAX;  // stop once pos_ gets here
 };
 
 // Random access to the documents of a line corpus, used to show result

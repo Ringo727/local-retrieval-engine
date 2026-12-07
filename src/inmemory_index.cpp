@@ -57,10 +57,58 @@ uint64_t InMemoryIndex::num_postings() const {
     return total;
 }
 
-InMemoryIndex build_from_line_corpus(const std::string& corpus_path, const Tokenizer& tokenizer,
-                                     BuildStats* stats) {
+InMemoryIndex InMemoryIndex::merge(std::vector<InMemoryIndex> parts) {
+    InMemoryIndex out;
+    uint64_t total_docs = 0;
+    for (const auto& part : parts) total_docs += part.num_docs();
+    if (total_docs > std::numeric_limits<DocId>::max()) {
+        throw std::runtime_error("too many documents for 32-bit doc ids");
+    }
+
+    // pass 1: give every term its id in the merged index and add up how long
+    // its merged list will be. going through the parts in order hands out ids
+    // in the same first seen order a single threaded build would
+    std::vector<std::vector<uint32_t>> merged_id(parts.size());  // [part][term id in part] -> merged term id
+    std::vector<uint64_t> merged_len;
+    for (size_t k = 0; k < parts.size(); ++k) {
+        const InMemoryIndex& part = parts[k];
+        merged_id[k].reserve(part.terms_.size());
+        for (uint32_t t = 0; t < part.terms_.size(); ++t) {
+            auto [it, inserted] = out.term_ids_.try_emplace(part.terms_[t], static_cast<uint32_t>(out.terms_.size()));
+            if (inserted) {
+                out.terms_.push_back(part.terms_[t]);
+                merged_len.push_back(0);
+            }
+            merged_id[k].push_back(it->second);
+            merged_len[it->second] += part.lists_[t].size();
+        }
+    }
+
+    // pass 2: copy the postings over with their doc ids shifted. each part
+    // comes after all the docs of the parts before it, so appending in part
+    // order keeps every list sorted by doc id
+    out.lists_.resize(out.terms_.size());
+    for (size_t k = 0; k < parts.size(); ++k) {
+        InMemoryIndex& part = parts[k];
+        const DocId base = out.num_docs();
+        for (uint32_t t = 0; t < part.lists_.size(); ++t) {
+            std::vector<Posting>& dst = out.lists_[merged_id[k][t]];
+            // reserve the full final size the first time a list gets touched
+            // so it only ever gets allocated once
+            if (dst.capacity() == 0) dst.reserve(merged_len[merged_id[k][t]]);
+            for (const Posting& p : part.lists_[t]) dst.push_back(Posting{base + p.doc, p.tf});
+        }
+        out.doc_lens_.insert(out.doc_lens_.end(), part.doc_lens_.begin(), part.doc_lens_.end());
+        out.total_tokens_ += part.total_tokens_;
+        part = InMemoryIndex();  // done with this part, give its memory back
+    }
+    return out;
+}
+
+namespace {
+
+InMemoryIndex build_from_reader(LineReader& reader, const Tokenizer& tokenizer, BuildStats* stats) {
     InMemoryIndex index;
-    LineReader reader(corpus_path);
     BuildStats local;
     std::string line;
     std::vector<std::string> tokens;
@@ -84,6 +132,20 @@ InMemoryIndex build_from_line_corpus(const std::string& corpus_path, const Token
 
     if (stats) *stats = local;
     return index;
+}
+
+}  // namespace
+
+InMemoryIndex build_from_line_corpus(const std::string& corpus_path, const Tokenizer& tokenizer,
+                                     BuildStats* stats) {
+    LineReader reader(corpus_path);
+    return build_from_reader(reader, tokenizer, stats);
+}
+
+InMemoryIndex build_from_chunk(const std::string& corpus_path, const CorpusChunk& chunk, const Tokenizer& tokenizer,
+                               BuildStats* stats) {
+    LineReader reader(corpus_path, chunk);
+    return build_from_reader(reader, tokenizer, stats);
 }
 
 }  // namespace lre

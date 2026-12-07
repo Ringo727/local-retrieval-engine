@@ -109,6 +109,87 @@ void inmemory_index_postings() {
     CHECK(!index.postings("zzz", p));
 }
 
+void split_corpus_on_line_boundaries() {
+    TempDir dir("split");
+    // blank line, a \r\n line, and no newline at the very end
+    const std::vector<std::pair<std::string, std::string>> files{
+        {"tricky.txt", "a b\n\nc d\r\nee ff gg\nlast line has no newline"},
+        {"normal.txt", "one\ntwo\nthree\n"},
+        {"empty.txt", ""},
+    };
+    for (const auto& [name, contents] : files) {
+        const std::string path = (dir.path / name).string();
+        std::ofstream(path, std::ios::binary) << contents;
+
+        std::vector<std::string> expected;
+        LineReader whole(path);
+        for (std::string line; whole.next(line);) expected.push_back(line);
+
+        for (size_t n = 1; n <= 12; ++n) {
+            const auto chunks = split_corpus(path, n);
+            CHECK(chunks.size() == n);
+            CHECK(chunks.front().begin == 0);
+            CHECK(chunks.back().end == contents.size());
+            std::vector<std::string> got;
+            for (size_t i = 0; i < chunks.size(); ++i) {
+                if (i > 0) CHECK(chunks[i].begin == chunks[i - 1].end);  // no gaps, no overlap
+                const uint64_t b = chunks[i].begin;
+                CHECK(b == 0 || b == contents.size() || contents[b - 1] == '\n');  // starts at a line
+                LineReader reader(path, chunks[i]);
+                for (std::string line; reader.next(line);) got.push_back(line);
+            }
+            CHECK(got == expected);  // every line shows up exactly once, in order
+        }
+    }
+}
+
+void merge_shifts_doc_ids() {
+    const Tokenizer tok;
+    std::vector<InMemoryIndex> parts;
+    parts.push_back(build_from_strings({"x y", "y"}, tok));
+    parts.push_back(build_from_strings({}, tok));  // an empty chunk in the middle
+    parts.push_back(build_from_strings({"y z z"}, tok));
+    const InMemoryIndex merged = InMemoryIndex::merge(std::move(parts));
+
+    CHECK(merged.num_docs() == 3);
+    CHECK((merged.doc_lens() == std::vector<uint32_t>{2, 1, 3}));
+    CHECK(merged.total_tokens() == 6);
+    CHECK((merged.terms() == std::vector<std::string>{"x", "y", "z"}));
+    std::vector<Posting> p;
+    CHECK(merged.postings("y", p));
+    CHECK((p == std::vector<Posting>{{0, 1}, {1, 1}, {2, 1}}));
+    CHECK(merged.postings("z", p));
+    CHECK((p == std::vector<Posting>{{2, 2}}));
+
+    CHECK(InMemoryIndex::merge({}).num_docs() == 0);
+}
+
+void chunked_build_matches_single_build_on_cranfield() {
+    const std::string corpus = "data/cranfield/cranfield.dat";
+    if (!fs::exists(corpus)) {
+        std::cout << "  (skipped: Cranfield data not found; run from the repository root)\n";
+        return;
+    }
+    const Tokenizer tok = Tokenizer::from_stopword_file("data/stopwords.txt");
+    const InMemoryIndex single = build_from_line_corpus(corpus, tok);
+
+    for (size_t n : {1, 2, 3, 8, 50}) {
+        std::vector<InMemoryIndex> parts;
+        for (const CorpusChunk& chunk : split_corpus(corpus, n)) parts.push_back(build_from_chunk(corpus, chunk, tok));
+        const InMemoryIndex merged = InMemoryIndex::merge(std::move(parts));
+
+        CHECK(merged.num_docs() == single.num_docs());
+        CHECK(merged.doc_lens() == single.doc_lens());
+        CHECK(merged.total_tokens() == single.total_tokens());
+        CHECK(merged.terms() == single.terms());  // even the term id order matches
+        size_t different_lists = 0;
+        for (uint32_t t = 0; t < single.terms().size() && merged.terms() == single.terms(); ++t) {
+            if (!(merged.list(t) == single.list(t))) ++different_lists;
+        }
+        CHECK(different_lists == 0);
+    }
+}
+
 void bm25_scores_match_formula() {
     const Tokenizer tok;
     const auto index = build_from_strings({"a b a", "", "b c"}, tok);
@@ -410,6 +491,9 @@ int main() {
         {"tokenizer_rules", tokenizer_rules},
         {"stopword_file_loading", stopword_file_loading},
         {"inmemory_index_postings", inmemory_index_postings},
+        {"split_corpus_on_line_boundaries", split_corpus_on_line_boundaries},
+        {"merge_shifts_doc_ids", merge_shifts_doc_ids},
+        {"chunked_build_matches_single_build_on_cranfield", chunked_build_matches_single_build_on_cranfield},
         {"bm25_scores_match_formula", bm25_scores_match_formula},
         {"bm25_ties_break_by_doc_id", bm25_ties_break_by_doc_id},
         {"disk_roundtrip_small", disk_roundtrip_small},
