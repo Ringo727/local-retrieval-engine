@@ -128,8 +128,8 @@ int main(int argc, char** argv) {
         for (double ms : latencies_ms) total_ms += ms;
         const double n = evaluated > 0 ? static_cast<double>(evaluated) : 1.0;
 
-        std::printf("index             %s (%u docs, %zu terms)\n", index.dir().c_str(), index.num_docs(),
-                    index.num_terms());
+        std::printf("index             %s (%u docs, %zu terms, %s postings)\n", index.dir().c_str(),
+                    index.num_docs(), index.num_terms(), lre::codec_name(index.codec()));
         std::printf("queries           %zu run, %zu with relevance judgments (first query id %d)\n",
                     queries.size(), evaluated, qid_start);
         std::printf("BM25              k1=%.2f b=%.2f depth=%zu\n", params.k1, params.b, depth);

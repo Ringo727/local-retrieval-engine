@@ -1,7 +1,7 @@
 // Builds an on-disk index from a line corpus (one document per line).
 //
 //   bin/build_index --corpus data/cranfield/cranfield.dat --out indexes/cranfield
-//                   [--stopwords data/stopwords.txt]
+//                   [--stopwords data/stopwords.txt] [--codec raw|vbyte]
 
 #include <cstdio>
 #include <iostream>
@@ -15,11 +15,13 @@
 namespace {
 
 void usage() {
-    std::cerr << "usage: build_index --corpus FILE --out DIR [--stopwords FILE]\n"
+    std::cerr << "usage: build_index --corpus FILE --out DIR [--stopwords FILE] [--codec raw|vbyte]\n"
                  "  --corpus FILE     line corpus: one document per line, doc id = line number\n"
                  "  --out DIR         index directory to create\n"
                  "  --stopwords FILE  stopword list (default data/stopwords.txt; pass --stopwords none\n"
-                 "                    to keep every term)\n";
+                 "                    to keep every term)\n"
+                 "  --codec NAME      how posting lists are stored: raw (8 bytes per posting) or\n"
+                 "                    vbyte (doc gaps + variable byte compression). default raw\n";
 }
 
 }  // namespace
@@ -34,6 +36,7 @@ int main(int argc, char** argv) {
         const std::string corpus = args.require("corpus");
         const std::string out = args.require("out");
         const std::string stopwords = args.get("stopwords", "data/stopwords.txt");
+        const lre::Codec codec = lre::parse_codec(args.get("codec", "raw"));
 
         const lre::Tokenizer tokenizer =
             stopwords == "none" ? lre::Tokenizer() : lre::Tokenizer::from_stopword_file(stopwords);
@@ -44,8 +47,9 @@ int main(int argc, char** argv) {
         const double build_s = total.seconds();
 
         lre::Timer write_timer;
-        lre::write_index(index, tokenizer, out);
+        lre::write_index(index, tokenizer, out, codec);
         const double write_s = write_timer.seconds();
+        const uint64_t postings_bytes = lre::file_size(out + "/postings.bin");
 
         const double mib = static_cast<double>(stats.bytes_read) / (1024.0 * 1024.0);
         std::printf("corpus            %s (%s)\n", corpus.c_str(), lre::human_bytes(stats.bytes_read).c_str());
@@ -60,8 +64,10 @@ int main(int argc, char** argv) {
         std::printf("  tokenize        %.3f s\n", stats.tokenize_seconds);
         std::printf("  insert          %.3f s\n", stats.insert_seconds);
         std::printf("write time        %.3f s\n", write_s);
+        std::printf("postings codec    %s (%.2f bytes per posting)\n", lre::codec_name(codec),
+                    index.num_postings() > 0 ? static_cast<double>(postings_bytes) / index.num_postings() : 0.0);
         std::printf("index size        %s  (postings.bin %s)\n", lre::human_bytes(lre::dir_size(out)).c_str(),
-                    lre::human_bytes(lre::file_size(out + "/postings.bin")).c_str());
+                    lre::human_bytes(postings_bytes).c_str());
         std::printf("peak memory (RSS) %s\n", lre::human_bytes(lre::peak_rss_bytes()).c_str());
         std::printf("index written to  %s\n", out.c_str());
         return 0;
