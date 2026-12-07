@@ -2,6 +2,7 @@
 //
 //   bin/search --index indexes/cranfield --query "boundary layer flow" [--k 10]
 //              [--corpus data/cranfield/cranfield.dat] [--k1 1.2] [--b 0.75]
+//              [--io pread|mmap]
 //
 // Without --query it starts an interactive prompt (one query per line; an
 // empty line or Ctrl-D exits). With --corpus it also prints a snippet of each
@@ -22,12 +23,13 @@
 namespace {
 
 void usage() {
-    std::cerr << "usage: search --index DIR [--query TEXT] [--k N] [--corpus FILE] [--k1 X] [--b X]\n"
+    std::cerr << "usage: search --index DIR [--query TEXT] [--k N] [--corpus FILE] [--k1 X] [--b X] [--io MODE]\n"
                  "  --index DIR     index directory created by build_index\n"
                  "  --query TEXT    run one query and exit (otherwise interactive)\n"
                  "  --k N           number of results (default 10)\n"
                  "  --corpus FILE   the corpus the index was built from, to print snippets\n"
-                 "  --k1 X, --b X   BM25 parameters (default 1.2, 0.75)\n";
+                 "  --k1 X, --b X   BM25 parameters (default 1.2, 0.75)\n"
+                 "  --io MODE       how posting lists are read: pread or mmap (default pread)\n";
 }
 
 std::string snippet(const std::string& text, size_t max_len) {
@@ -44,8 +46,8 @@ void run_query(lre::Bm25Searcher& searcher, const lre::DiskIndex& index, lre::Do
     const auto results = searcher.search(query, k);
     const double ms = timer.millis();
 
-    std::printf("%zu results in %.3f ms (read %s of postings)\n", results.size(), ms,
-                lre::human_bytes(index.bytes_read()).c_str());
+    std::printf("%zu results in %.3f ms (read %s of postings with %s)\n", results.size(), ms,
+                lre::human_bytes(index.bytes_read()).c_str(), lre::io_mode_name(index.io_mode()));
     for (size_t i = 0; i < results.size(); ++i) {
         std::printf("%3zu. doc %-8u score %.4f\n", i + 1, results[i].doc, results[i].score);
         if (docs) std::printf("     %s\n", snippet(docs->get(results[i].doc), 110).c_str());
@@ -61,7 +63,7 @@ int main(int argc, char** argv) {
             usage();
             return args.has("help") ? 0 : 2;
         }
-        const lre::DiskIndex index(args.require("index"));
+        const lre::DiskIndex index(args.require("index"), lre::parse_io_mode(args.get("io", "pread")));
         const lre::Tokenizer tokenizer = lre::Tokenizer::from_stopword_file(index.stopwords_path());
         lre::Bm25Params params;
         params.k1 = args.get_double("k1", params.k1);

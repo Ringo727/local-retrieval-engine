@@ -21,6 +21,12 @@ uint64_t peak_rss_bytes() {
 #endif
 }
 
+PageFaults page_faults() {
+    struct rusage usage {};
+    if (getrusage(RUSAGE_SELF, &usage) != 0) return {};
+    return {static_cast<uint64_t>(usage.ru_minflt), static_cast<uint64_t>(usage.ru_majflt)};
+}
+
 uint64_t file_size(const std::string& path) {
     std::error_code ec;
     auto size = fs::file_size(path, ec);

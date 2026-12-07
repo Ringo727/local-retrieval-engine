@@ -5,7 +5,7 @@
 //                --queries data/cranfield/cranfield-queries.txt
 //                --qrels data/cranfield/cranfield-qrels.txt
 //                [--depth 1000] [--k1 1.2] [--b 0.75] [--qid-start N]
-//                [--warmup N] [--run FILE]
+//                [--warmup N] [--run FILE] [--io pread|mmap]
 //
 // Query i (0-based line number) gets query id qid_start + i. By default
 // qid_start is the smallest query id in the qrels file (1 for Cranfield, 0 for
@@ -40,7 +40,8 @@ void usage() {
            "  --k1 X, --b X     BM25 parameters (default 1.2, 0.75)\n"
            "  --qid-start N     query id of the first query line (default: smallest id in qrels)\n"
            "  --warmup N        untimed passes over all queries before measuring (default 0)\n"
-           "  --run FILE        also write a TREC-format run file\n";
+           "  --run FILE        also write a TREC-format run file\n"
+           "  --io MODE         how posting lists are read: pread or mmap (default pread)\n";
 }
 
 }  // namespace
@@ -53,7 +54,7 @@ int main(int argc, char** argv) {
             return args.has("help") ? 0 : 2;
         }
 
-        const lre::DiskIndex index(args.require("index"));
+        const lre::DiskIndex index(args.require("index"), lre::parse_io_mode(args.get("io", "pread")));
         const lre::Tokenizer tokenizer = lre::Tokenizer::from_stopword_file(index.stopwords_path());
         lre::Bm25Params params;
         params.k1 = args.get_double("k1", params.k1);
@@ -92,11 +93,18 @@ int main(int argc, char** argv) {
         double sum_ap = 0, sum_ndcg10 = 0, sum_p10 = 0;
         size_t evaluated = 0;
         std::vector<lre::DocId> ranked;
+        uint64_t minor_faults = 0, major_faults = 0;
 
         for (size_t i = 0; i < queries.size(); ++i) {
+            // fault counts get read outside the timer since getrusage is a
+            // syscall itself and would make the latencies look worse
+            const lre::PageFaults before = lre::page_faults();
             lre::Timer timer;
             const auto results = searcher.search(queries[i], depth);
             latencies_ms.push_back(timer.millis());
+            const lre::PageFaults after = lre::page_faults();
+            minor_faults += after.minor - before.minor;
+            major_faults += after.major - before.major;
 
             const int qid = qid_start + static_cast<int>(i);
             if (run) {
@@ -135,8 +143,16 @@ int main(int argc, char** argv) {
         std::printf("latency max       %.3f ms\n", lre::percentile(latencies_ms, 100));
         std::printf("throughput        %.0f queries/s (1 thread)\n",
                     total_ms > 0 ? 1000.0 * latencies_ms.size() / total_ms : 0.0);
-        std::printf("postings read     %s in %llu pread calls\n", lre::human_bytes(index.bytes_read()).c_str(),
-                    static_cast<unsigned long long>(index.read_calls()));
+        std::printf("I/O mode          %s\n", lre::io_mode_name(index.io_mode()));
+        if (index.io_mode() == lre::IoMode::Mmap) {
+            std::printf("postings read     %s through the mapping (no read calls)\n",
+                        lre::human_bytes(index.bytes_read()).c_str());
+        } else {
+            std::printf("postings read     %s in %llu pread calls\n", lre::human_bytes(index.bytes_read()).c_str(),
+                        static_cast<unsigned long long>(index.read_calls()));
+        }
+        std::printf("page faults       %llu minor, %llu major (during timed queries)\n",
+                    static_cast<unsigned long long>(minor_faults), static_cast<unsigned long long>(major_faults));
         if (run) std::printf("run file          %s\n", args.require("run").c_str());
         return 0;
     } catch (const std::exception& e) {
