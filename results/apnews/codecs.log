@@ -1,0 +1,114 @@
+--- raw, run 1
+corpus            data/apnews/apnews.dat (436.6 MiB)
+documents         164465
+unique terms      229388
+postings          29843474
+tokens indexed    42716788 (avg doc length 259.7)
+threads           12
+build time        1.086 s  (151470 docs/s, 402.1 MiB/s)
+  chunks          0.839 s  (fastest thread 0.790 s, slowest 0.839 s)
+  merge           0.246 s
+  inside the threads, added up over all of them:
+    read lines    1.881 s
+    tokenize      3.434 s
+    insert        4.486 s
+write time        0.332 s
+postings codec    raw (8.00 bytes per posting)
+index size        235.3 MiB  (postings.bin 227.7 MiB)
+peak memory (RSS) 702.1 MiB
+index written to  indexes/bench-apnews/raw
+--- raw, run 2
+corpus            data/apnews/apnews.dat (436.6 MiB)
+documents         164465
+unique terms      229388
+postings          29843474
+tokens indexed    42716788 (avg doc length 259.7)
+threads           12
+build time        1.105 s  (148893 docs/s, 395.3 MiB/s)
+  chunks          0.857 s  (fastest thread 0.780 s, slowest 0.857 s)
+  merge           0.247 s
+  inside the threads, added up over all of them:
+    read lines    1.937 s
+    tokenize      3.473 s
+    insert        4.390 s
+write time        0.230 s
+postings codec    raw (8.00 bytes per posting)
+index size        235.3 MiB  (postings.bin 227.7 MiB)
+peak memory (RSS) 715.9 MiB
+index written to  indexes/bench-apnews/raw
+--- raw, run 3
+corpus            data/apnews/apnews.dat (436.6 MiB)
+documents         164465
+unique terms      229388
+postings          29843474
+tokens indexed    42716788 (avg doc length 259.7)
+threads           12
+build time        1.090 s  (150855 docs/s, 400.5 MiB/s)
+  chunks          0.847 s  (fastest thread 0.732 s, slowest 0.847 s)
+  merge           0.243 s
+  inside the threads, added up over all of them:
+    read lines    1.866 s
+    tokenize      3.429 s
+    insert        4.392 s
+write time        0.225 s
+postings codec    raw (8.00 bytes per posting)
+index size        235.3 MiB  (postings.bin 227.7 MiB)
+peak memory (RSS) 711.2 MiB
+index written to  indexes/bench-apnews/raw
+--- vbyte, run 1
+corpus            data/apnews/apnews.dat (436.6 MiB)
+documents         164465
+unique terms      229388
+postings          29843474
+tokens indexed    42716788 (avg doc length 259.7)
+threads           12
+build time        1.172 s  (140372 docs/s, 372.7 MiB/s)
+  chunks          0.898 s  (fastest thread 0.780 s, slowest 0.898 s)
+  merge           0.273 s
+  inside the threads, added up over all of them:
+    read lines    1.853 s
+    tokenize      3.485 s
+    insert        4.641 s
+write time        0.308 s
+postings codec    vbyte (2.23 bytes per posting)
+index size        71.0 MiB  (postings.bin 63.4 MiB)
+peak memory (RSS) 705.6 MiB
+index written to  indexes/bench-apnews/vbyte
+--- vbyte, run 2
+corpus            data/apnews/apnews.dat (436.6 MiB)
+documents         164465
+unique terms      229388
+postings          29843474
+tokens indexed    42716788 (avg doc length 259.7)
+threads           12
+build time        1.146 s  (143558 docs/s, 381.1 MiB/s)
+  chunks          0.875 s  (fastest thread 0.786 s, slowest 0.875 s)
+  merge           0.270 s
+  inside the threads, added up over all of them:
+    read lines    1.919 s
+    tokenize      3.421 s
+    insert        4.702 s
+write time        0.272 s
+postings codec    vbyte (2.23 bytes per posting)
+index size        71.0 MiB  (postings.bin 63.4 MiB)
+peak memory (RSS) 715.0 MiB
+index written to  indexes/bench-apnews/vbyte
+--- vbyte, run 3
+corpus            data/apnews/apnews.dat (436.6 MiB)
+documents         164465
+unique terms      229388
+postings          29843474
+tokens indexed    42716788 (avg doc length 259.7)
+threads           12
+build time        1.100 s  (149476 docs/s, 396.8 MiB/s)
+  chunks          0.838 s  (fastest thread 0.754 s, slowest 0.838 s)
+  merge           0.262 s
+  inside the threads, added up over all of them:
+    read lines    1.833 s
+    tokenize      3.446 s
+    insert        4.348 s
+write time        0.281 s
+postings codec    vbyte (2.23 bytes per posting)
+index size        71.0 MiB  (postings.bin 63.4 MiB)
+peak memory (RSS) 703.8 MiB
+index written to  indexes/bench-apnews/vbyte

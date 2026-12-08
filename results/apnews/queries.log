@@ -1,0 +1,408 @@
+--- raw pread warm, run 1
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.427 ms
+latency p50       0.284 ms
+latency p95       1.235 ms
+latency max       1.433 ms
+throughput        2342 queries/s (1 thread)
+I/O mode          pread
+postings read     42.2 MiB in 372 pread calls
+page faults       0 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-pread-warm.txt
+--- raw pread warm, run 2
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.441 ms
+latency p50       0.288 ms
+latency p95       1.298 ms
+latency max       1.501 ms
+throughput        2269 queries/s (1 thread)
+I/O mode          pread
+postings read     42.2 MiB in 372 pread calls
+page faults       16 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-pread-warm.txt
+--- raw pread warm, run 3
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.442 ms
+latency p50       0.301 ms
+latency p95       1.285 ms
+latency max       1.465 ms
+throughput        2262 queries/s (1 thread)
+I/O mode          pread
+postings read     42.2 MiB in 372 pread calls
+page faults       0 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-pread-warm.txt
+--- raw pread cold, run 1
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.062 ms
+latency p50       0.933 ms
+latency p95       2.145 ms
+latency max       2.957 ms
+throughput        941 queries/s (1 thread)
+I/O mode          pread
+postings read     42.2 MiB in 372 pread calls
+page faults       705 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-pread-cold.txt
+--- raw pread cold, run 2
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.115 ms
+latency p50       1.007 ms
+latency p95       2.149 ms
+latency max       2.762 ms
+throughput        897 queries/s (1 thread)
+I/O mode          pread
+postings read     42.2 MiB in 372 pread calls
+page faults       684 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-pread-cold.txt
+--- raw pread cold, run 3
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.099 ms
+latency p50       0.976 ms
+latency p95       2.187 ms
+latency max       3.199 ms
+throughput        910 queries/s (1 thread)
+I/O mode          pread
+postings read     42.2 MiB in 372 pread calls
+page faults       685 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-pread-cold.txt
+--- raw mmap warm, run 1
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.436 ms
+latency p50       0.291 ms
+latency p95       1.253 ms
+latency max       1.541 ms
+throughput        2293 queries/s (1 thread)
+I/O mode          mmap
+postings read     42.2 MiB through the mapping (no read calls)
+page faults       0 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-mmap-warm.txt
+--- raw mmap warm, run 2
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.433 ms
+latency p50       0.286 ms
+latency p95       1.280 ms
+latency max       1.502 ms
+throughput        2308 queries/s (1 thread)
+I/O mode          mmap
+postings read     42.2 MiB through the mapping (no read calls)
+page faults       0 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-mmap-warm.txt
+--- raw mmap warm, run 3
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.433 ms
+latency p50       0.294 ms
+latency p95       1.246 ms
+latency max       1.481 ms
+throughput        2312 queries/s (1 thread)
+I/O mode          mmap
+postings read     42.2 MiB through the mapping (no read calls)
+page faults       6 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-mmap-warm.txt
+--- raw mmap cold, run 1
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.618 ms
+latency p50       1.491 ms
+latency p95       3.132 ms
+latency max       8.318 ms
+throughput        618 queries/s (1 thread)
+I/O mode          mmap
+postings read     42.2 MiB through the mapping (no read calls)
+page faults       760 minor, 1221 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-mmap-cold.txt
+--- raw mmap cold, run 2
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.397 ms
+latency p50       1.273 ms
+latency p95       3.015 ms
+latency max       4.998 ms
+throughput        716 queries/s (1 thread)
+I/O mode          mmap
+postings read     42.2 MiB through the mapping (no read calls)
+page faults       686 minor, 1221 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-mmap-cold.txt
+--- raw mmap cold, run 3
+index             indexes/bench-apnews/raw (164465 docs, 229388 terms, raw postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.292 ms
+latency p50       1.168 ms
+latency p95       2.556 ms
+latency max       4.846 ms
+throughput        774 queries/s (1 thread)
+I/O mode          mmap
+postings read     42.2 MiB through the mapping (no read calls)
+page faults       687 minor, 1221 major (during timed queries)
+run file          indexes/bench-apnews/run-raw-mmap-cold.txt
+--- vbyte pread warm, run 1
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.662 ms
+latency p50       0.379 ms
+latency p95       2.174 ms
+latency max       2.516 ms
+throughput        1511 queries/s (1 thread)
+I/O mode          pread
+postings read     10.6 MiB in 372 pread calls
+page faults       71 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-pread-warm.txt
+--- vbyte pread warm, run 2
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.653 ms
+latency p50       0.383 ms
+latency p95       2.161 ms
+latency max       2.396 ms
+throughput        1531 queries/s (1 thread)
+I/O mode          pread
+postings read     10.6 MiB in 372 pread calls
+page faults       0 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-pread-warm.txt
+--- vbyte pread warm, run 3
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.636 ms
+latency p50       0.379 ms
+latency p95       2.135 ms
+latency max       2.355 ms
+throughput        1573 queries/s (1 thread)
+I/O mode          pread
+postings read     10.6 MiB in 372 pread calls
+page faults       0 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-pread-warm.txt
+--- vbyte pread cold, run 1
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.177 ms
+latency p50       0.948 ms
+latency p95       2.867 ms
+latency max       3.040 ms
+throughput        849 queries/s (1 thread)
+I/O mode          pread
+postings read     10.6 MiB in 372 pread calls
+page faults       667 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-pread-cold.txt
+--- vbyte pread cold, run 2
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.313 ms
+latency p50       1.076 ms
+latency p95       3.072 ms
+latency max       3.551 ms
+throughput        762 queries/s (1 thread)
+I/O mode          pread
+postings read     10.6 MiB in 372 pread calls
+page faults       699 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-pread-cold.txt
+--- vbyte pread cold, run 3
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.295 ms
+latency p50       1.110 ms
+latency p95       2.934 ms
+latency max       3.822 ms
+throughput        772 queries/s (1 thread)
+I/O mode          pread
+postings read     10.6 MiB in 372 pread calls
+page faults       721 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-pread-cold.txt
+--- vbyte mmap warm, run 1
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.647 ms
+latency p50       0.388 ms
+latency p95       2.095 ms
+latency max       2.438 ms
+throughput        1546 queries/s (1 thread)
+I/O mode          mmap
+postings read     10.6 MiB through the mapping (no read calls)
+page faults       9 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-mmap-warm.txt
+--- vbyte mmap warm, run 2
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.645 ms
+latency p50       0.372 ms
+latency p95       2.129 ms
+latency max       2.390 ms
+throughput        1551 queries/s (1 thread)
+I/O mode          mmap
+postings read     10.6 MiB through the mapping (no read calls)
+page faults       0 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-mmap-warm.txt
+--- vbyte mmap warm, run 3
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     3
+latency mean      0.679 ms
+latency p50       0.405 ms
+latency p95       2.206 ms
+latency max       3.196 ms
+throughput        1473 queries/s (1 thread)
+I/O mode          mmap
+postings read     10.6 MiB through the mapping (no read calls)
+page faults       0 minor, 0 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-mmap-warm.txt
+--- vbyte mmap cold, run 1
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.291 ms
+latency p50       1.044 ms
+latency p95       2.957 ms
+latency max       3.801 ms
+throughput        774 queries/s (1 thread)
+I/O mode          mmap
+postings read     10.6 MiB through the mapping (no read calls)
+page faults       704 minor, 494 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-mmap-cold.txt
+--- vbyte mmap cold, run 2
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.421 ms
+latency p50       1.219 ms
+latency p95       3.429 ms
+latency max       4.395 ms
+throughput        704 queries/s (1 thread)
+I/O mode          mmap
+postings read     10.6 MiB through the mapping (no read calls)
+page faults       727 minor, 494 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-mmap-cold.txt
+--- vbyte mmap cold, run 3
+index             indexes/bench-apnews/vbyte (164465 docs, 229388 terms, vbyte postings)
+queries           100 run, 99 with relevance judgments (first query id 0)
+BM25              k1=1.20 b=0.75 depth=1000
+MAP               0.2139
+nDCG@10           0.3917
+P@10              0.3687
+warmup passes     0
+latency mean      1.324 ms
+latency p50       1.095 ms
+latency p95       3.160 ms
+latency max       4.415 ms
+throughput        756 queries/s (1 thread)
+I/O mode          mmap
+postings read     10.6 MiB through the mapping (no read calls)
+page faults       705 minor, 494 major (during timed queries)
+run file          indexes/bench-apnews/run-vbyte-mmap-cold.txt

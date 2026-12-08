@@ -1,0 +1,9 @@
+codec,I/O,cache,mean (ms),p50 (ms),p95 (ms),queries/s,postings read (MiB),pread calls,minor faults,major faults,MAP
+raw,pread,warm,0.441,0.288,1.285,2269,42.2,372,0,0,0.2139
+raw,pread,cold,1.099,0.976,2.149,910,42.2,372,685,0,0.2139
+raw,mmap,warm,0.433,0.291,1.253,2308,42.2,0,0,0,0.2139
+raw,mmap,cold,1.397,1.273,3.015,716,42.2,0,687,1221,0.2139
+vbyte,pread,warm,0.653,0.379,2.161,1531,10.6,372,0,0,0.2139
+vbyte,pread,cold,1.295,1.076,2.934,772,10.6,372,699,0,0.2139
+vbyte,mmap,warm,0.647,0.388,2.129,1546,10.6,0,0,0,0.2139
+vbyte,mmap,cold,1.324,1.095,3.160,756,10.6,0,705,494,0.2139
