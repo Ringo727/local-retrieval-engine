@@ -210,7 +210,8 @@ fi
   echo
   echo "## 3. Query speed"
   echo
-  echo "All $(wc -l < "$QUERIES" | tr -d ' ') queries, top 1000 results each, one thread. Warm means 3 untimed passes over the"
+  # awk instead of wc -l so a last line without a newline still counts
+  echo "All $(awk 'END { print NR }' "$QUERIES") queries, top 1000 results each, one thread. Warm means 3 untimed passes over the"
   echo "queries first, so the index is already in memory."
   if [[ "$COLD" == 1 ]]; then
     echo "Cold means the OS page cache was emptied right before the run, so the index has to come off the disk."

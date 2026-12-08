@@ -22,7 +22,7 @@ Every number is the median of 3 runs. The raw tool output is in the .log files n
 
 ## 3. Query speed
 
-All 99 queries, top 1000 results each, one thread. Warm means 3 untimed passes over the
+All 100 queries, top 1000 results each, one thread. Warm means 3 untimed passes over the
 queries first, so the index is already in memory.
 Cold means the OS page cache was emptied right before the run, so the index has to come off the disk.
 
