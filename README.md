@@ -4,6 +4,8 @@ This is my CS 410 (Text Information Systems) course project for Fall 2026. It's 
 
 I'm more interested in the systems side than the ranking side, so BM25 stays the same the whole time. Instead, I changed one thing at a time underneath it (how posting lists are stored, how they're compressed, how they're read from disk, and how the index gets built with threads) and measured what happened to speed, memory, and index size. The search results never change, only the performance, and the tests check that.
 
+There's a longer write-up of how everything works, how I tested it, and what the experiments showed in [docs/implementation.md](docs/implementation.md).
+
 ## Features
 
 - Tokenizing text (lowercase, split on anything that isn't a letter or number, remove stopwords)
@@ -152,9 +154,9 @@ The speedup flattens out after 8 threads for two reasons. The merge at the end r
 
 ### Query speed (AP News)
 
-These are the mean latencies for the 99 queries, getting the top 1,000 results on one thread. Warm means the index was already in the OS page cache. Cold means I emptied the cache right before the run, so the posting lists had to come off the SSD.
+These are the mean latencies for all 100 queries, getting the top 1,000 results on one thread. Warm means the index was already in the OS page cache. Cold means I emptied the cache right before the run, so the posting lists had to come off the SSD.
 
-| codec | I/O | warm | cold | postings read (all 99 queries) |
+| codec | I/O | warm | cold | postings read (all 100 queries) |
 |---|---|---|---|---|
 | raw | pread | 0.44 ms | 1.10 ms | 42.2 MiB |
 | raw | mmap | 0.43 ms | 1.40 ms | 42.2 MiB |
