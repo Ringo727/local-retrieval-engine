@@ -185,6 +185,58 @@ What I noticed:
 
 So on this laptop, with an index that fits in memory, raw is the fastest, and vbyte is worth it if you care about disk space.
 
+### Index bigger than memory
+
+The numbers above all have the whole index fitting in memory. That's the easy case for an uncompressed index, and it's not what happens with a big collection on a normal machine. To test that case, scripts/memlimit.sh runs the queries with only part of the index able to stay cached. I ran it on December 8 on the same laptop.
+
+How it works:
+
+- It runs inside Linux containers with Docker. Linux lets you put a memory limit on a container, and the page cache counts against that limit. So with a limit of, say, 128 MiB, only part of the index can stay cached, and the rest has to get read from the disk again every time it's needed.
+- The 100 real AP News queries only touch about 30 MiB of the raw index, which fits under almost any limit. So the script makes 2,000 queries out of random words from random documents (scripts/gen_queries.awk, with a fixed seed so it always makes the same ones). Those touch about 167 MiB of the raw index and 66 MiB of the vbyte index. The program itself needs about 30 MiB on top of that. There are no relevance judgments for these queries, so they're only for timing.
+- For each run, it empties the page cache, starts a new container with the memory limit, runs the queries twice untimed to get whatever fits into the cache, and then times a third run. The amount read from the disk during the timed run comes from the container's I/O stats (/sys/fs/cgroup/io.stat). Each setup runs 3 times and I report the median.
+- There are two disks. The "fast" one is Docker's normal disk. On a Mac it's a file on the SSD, and macOS seems to cache that file too, since it read at almost 4 GB/s in a quick test. So a "disk read" there is really cheap. The "slow" one is the same disk capped at 125 MiB/s, which is the default speed of a basic AWS cloud disk (gp3).
+- Every timed run saves its results, and the script checks that they all match. They did.
+
+Mean time per query (ms) on the slow disk:
+
+| memory limit | raw + pread | raw + mmap | vbyte + pread | vbyte + mmap |
+|---|---|---|---|---|
+| none | 0.44 | 0.43 | 0.49 | 0.48 |
+| 256 MiB | 0.44 | 0.48 | 0.49 | 0.49 |
+| 192 MiB | 0.52 | 0.88 | 0.49 | 0.47 |
+| 160 MiB | 0.52 | 1.76 | 0.49 | 0.49 |
+| 128 MiB | 0.57 | 2.78 | 0.49 | 0.48 |
+| 112 MiB | 0.60 | 3.37 | 0.50 | 0.48 |
+| 96 MiB | 0.66 | 4.05 | 0.48 | 0.49 |
+| 80 MiB | 0.91 | 4.74 | 0.55 | 0.58 |
+| 64 MiB | 1.24 | 5.51 | 0.59 | 1.30 |
+
+Read from the disk during the timed run (MiB) on the slow disk:
+
+| memory limit | raw + pread | raw + mmap | vbyte + pread | vbyte + mmap |
+|---|---|---|---|---|
+| none | 2 | 2 | 2 | 2 |
+| 256 MiB | 2 | 49 | 2 | 2 |
+| 192 MiB | 102 | 299 | 2 | 2 |
+| 160 MiB | 112 | 521 | 2 | 2 |
+| 128 MiB | 153 | 786 | 2 | 2 |
+| 112 MiB | 184 | 941 | 2 | 2 |
+| 96 MiB | 232 | 1,119 | 2 | 25 |
+| 80 MiB | 296 | 1,289 | 47 | 153 |
+| 64 MiB | 386 | 1,486 | 61 | 406 |
+
+(The 2 MiB in the rows where everything fits is just the program starting up.)
+
+What I noticed:
+
+- With no limit, it's the same story as on the laptop: raw is a little faster because vbyte has to decode. (The gap is smaller here than on macOS, 0.44 vs 0.49 ms instead of 0.44 vs 0.65 ms. It's a different OS and compiler, so I wouldn't compare these numbers directly with the ones above.)
+- Once the limit drops below about 200 MiB, the raw index doesn't fit anymore and has to keep reading from the disk, so it gets slower as the limit goes down. The vbyte index still fits all the way down to 96 MiB and doesn't slow down at all. From 192 MiB down, vbyte is faster than raw, and at 64 MiB it's about 2x faster (0.59 vs 1.24 ms).
+- vbyte only starts slowing down at 80 MiB, when it stops fitting too. Even then it reads much less from the disk than raw does, since every posting it reads is smaller.
+- mmap is the worst choice when memory is tight. With raw lists, it reads 3 to 5 times more from the disk than pread does. When there's a page fault, the OS reads a bunch of pages around it, guessing they'll be needed soon. With not enough memory, those pages push out other pages that were going to be used, and then they get thrown out themselves before they're used. pread only asks for the exact bytes of the list. At 128 MiB, raw with mmap is about 5x slower than raw with pread (2.78 vs 0.57 ms), and at 80 and 64 MiB some queries take more than 50 ms.
+- On the fast disk the same patterns show up, just smaller, since a disk read there is so cheap. At 64 MiB, raw with pread is 0.62 ms and vbyte with pread is 0.56 ms. Those tables are in results/apnews/memlimit.md.
+
+So the answer to "is compression worth it?" depends on whether the index fits in memory. If it fits, raw is faster. If it doesn't, compression is faster, and the slower the disk is, the bigger the difference. A bigger collection works the same way as a smaller memory limit, so as the collection grows, compression matters more. And pread is the safer choice than mmap whenever memory might run short.
+
 ## Limitations
 
 - The merge is single-threaded, and it's what limits the build speedup now.
@@ -195,3 +247,4 @@ So on this laptop, with an index that fits in memory, raw is the fastest, and vb
 - Doc ids are 32 bits.
 - Doc ids inside a posting list don't get checked against the number of documents, so a corrupted postings.bin could crash a search instead of giving an error.
 - The cold cache numbers are from one laptop with a fast SSD. Also, "cold" only means cold at the start of the run, since later queries can reuse lists that earlier ones already loaded.
+- The bigger-than-memory test is a simulation. It runs in Docker's Linux VM on a Mac, the slow disk is a speed cap on a fast disk instead of a real slow disk, and the 2,000 queries are generated instead of coming from real users. Real query logs would probably reuse popular terms more, which would make caching work a bit better.

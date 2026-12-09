@@ -69,6 +69,7 @@ There are also three scripts:
 - scripts/demo.sh is the demo above.
 - scripts/apnews.sh indexes and evaluates AP News, if you have it. You can set THREADS, CODEC, IO, and WARMUP, like `THREADS=8 CODEC=vbyte IO=mmap ./scripts/apnews.sh`.
 - scripts/bench.sh runs all the benchmarks and saves the results to results/apnews/. `DATASET=cranfield ./scripts/bench.sh` runs it on Cranfield instead. `COLD=1` adds cold cache runs, which need sudo.
+- scripts/memlimit.sh tests what happens when the index doesn't fit in memory, by running the queries in Docker containers with memory limits. It needs Docker and AP News, takes about 30 minutes, and saves its results to results/apnews/memlimit.md.
 
 ## How it works
 
@@ -139,7 +140,23 @@ Query speed on AP News (the mean per query over 100 queries, top 1000 results, o
 | vbyte | pread | 0.65 ms | 1.30 ms |
 | vbyte | mmap | 0.65 ms | 1.32 ms |
 
-Warm means the index was already in the page cache. Cold means I cleared the cache right before the run. Basically, vbyte saves a lot of space, but decoding makes warm queries slower. pread and mmap are the same when warm. When cold, pread wins, since it reads a whole posting list at once instead of page by page. Compression didn't make cold queries faster on my SSD either, which I go into more in the write-up.
+Warm means the index was already in the page cache. Cold means I cleared the cache right before the run. Basically, vbyte saves a lot of space, but decoding makes warm queries slower. pread and mmap are the same when warm. When cold, pread wins, since it reads a whole posting list at once instead of page by page. Compression didn't make cold queries faster on my SSD either.
+
+All of that is with the whole index fitting in memory, though, which is the easy case for an uncompressed index. To see what happens when it doesn't fit, scripts/memlimit.sh runs the queries in a Linux container (Docker) with a memory limit, so only part of the index can stay cached. It uses 2,000 queries made from random words in random documents, since the 100 real queries only touch about 30 MiB of the index. The 2,000 queries touch about 167 MiB of the raw index and 66 MiB of the vbyte one. The disk is capped at 125 MiB/s, which is the default speed of a basic AWS cloud disk.
+
+Mean time per query (ms) with different memory limits:
+
+| memory limit | raw + pread | raw + mmap | vbyte + pread | vbyte + mmap |
+|---|---|---|---|---|
+| none | 0.44 | 0.43 | 0.49 | 0.48 |
+| 192 MiB | 0.52 | 0.88 | 0.49 | 0.47 |
+| 128 MiB | 0.57 | 2.78 | 0.49 | 0.48 |
+| 96 MiB | 0.66 | 4.05 | 0.48 | 0.49 |
+| 64 MiB | 1.24 | 5.51 | 0.59 | 1.30 |
+
+Once the raw index stops fitting, it has to keep reading from the disk and slows down, while the vbyte index still fits and stays at the same speed. At 64 MiB, vbyte with pread is about 2x faster than raw. So compression does pay off once the index is bigger than the memory you have.
+
+mmap does really badly when memory is tight. It reads 3 to 5 times more from the disk than pread does, because the OS reads extra pages around each page fault and then throws them out before they get used. At 128 MiB, raw with mmap is about 5x slower than raw with pread. The full tables, including runs without the disk cap, are in results/apnews/memlimit.md.
 
 ## Tests
 
