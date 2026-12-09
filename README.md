@@ -18,7 +18,14 @@ There's a longer write-up in [docs/implementation.md](docs/implementation.md).
 
 ## Building and running
 
-You need a C++17 compiler and make, and nothing else. I tested it on macOS and on Linux (Ubuntu 22.04 and 24.04, with g++ and clang). On Windows you'd need WSL, since it uses pread and mmap.
+You need git, a C++17 compiler, and make, and nothing else. I tested it on macOS and on Linux (Ubuntu 22.04 and 24.04, with g++ and clang). On Windows you'd need WSL, since it uses pread and mmap.
+
+If you don't have those yet:
+
+- macOS: run `xcode-select --install`
+- Ubuntu or Debian (or WSL): run `sudo apt update && sudo apt install git g++ make`
+
+Then run these from a terminal:
 
 ```bash
 git clone https://github.com/Ringo727/local-retrieval-engine.git
@@ -29,6 +36,8 @@ make test
 ```
 
 The demo builds everything, runs the tests, indexes Cranfield (it's included in the repo), and runs all 225 Cranfield queries. Then it builds a compressed index with 4 threads, runs the queries again using mmap, and checks that both runs got the same results. It ends with one example search.
+
+If everything worked, make test ends with `869 checks, 0 failures`, and near the end the demo prints `identical: same documents, same order, same scores` followed by 5 search results about heat transfer. The whole thing takes about 15 seconds.
 
 ## Using the tools
 
