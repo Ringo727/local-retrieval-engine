@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Indexes and evaluates the AP News collection (164,465 documents, ~440 MB).
+# Indexes and evaluates the AP News collection (164,465 documents, ~440 MiB).
 # The data is not in the repo; see data/README.md for where to put it.
 # optional env vars (defaults in parens):
 #   THREADS (1), CODEC raw|vbyte (raw), IO pread|mmap (pread), WARMUP (0)
